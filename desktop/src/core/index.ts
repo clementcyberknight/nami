@@ -70,11 +70,25 @@ if (process.argv.includes('--seed')) {
 const relateMemory = new RelateMemoryClient(memoryPath);
 const activeAborts = new Map<string, AbortController>();
 const parentPort = resolveParentPort();
+let reminderWatchTimer: ReturnType<typeof setInterval> | null = null;
 
 function sendToMain(message: CoreToMainMessage): void {
   if (parentPort !== null) {
     parentPort.postMessage(message);
   }
+}
+
+function pollDueReminders(): void {
+  relateMemory
+    .claimDueReminders()
+    .then((events) => {
+      for (const payload of events) {
+        sendToMain({ type: 'reminder_due', payload });
+      }
+    })
+    .catch((err: unknown) => {
+      logger.warn('Due-reminder watcher poll failed', describeCoreError(err));
+    });
 }
 
 function handleMainMessage(msg: MainToCoreMessage): void {
@@ -156,6 +170,10 @@ function handleMainMessage(msg: MainToCoreMessage): void {
     }
 
     case 'shutdown': {
+      if (reminderWatchTimer !== null) {
+        clearInterval(reminderWatchTimer);
+        reminderWatchTimer = null;
+      }
       for (const controller of activeAborts.values()) {
         controller.abort();
       }
@@ -176,6 +194,7 @@ if (parentPort !== null) {
     }
     handleMainMessage(parsed.data);
   });
+  reminderWatchTimer = setInterval(pollDueReminders, 2_000);
   sendToMain({ type: 'ready' });
   logger.info('Core utilityProcess ready', { memoryPath });
 }

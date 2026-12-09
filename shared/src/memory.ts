@@ -20,7 +20,13 @@ export const memoryFactSchema = z.object({
   topic: memoryTopicSchema,
   loggedBy: z.string(),
   recordedAt: z.string(),
+  validFrom: z.string().optional(),
+  validTo: z.string().nullable().optional(),
   supersededText: z.string().nullable(),
+  supersedesHistory: z.array(z.string()).optional(),
+  aboutEntities: z.array(z.string()).optional(),
+  episodeKind: z.string().nullable().optional(),
+  evidenceText: z.string().nullable().optional(),
 });
 export type MemoryFact = z.infer<typeof memoryFactSchema>;
 
@@ -42,6 +48,8 @@ export const memoryReminderSchema = z.object({
   topic: memoryTopicSchema,
   status: z.enum(['open', 'completed']),
   dueText: z.string(),
+  dueAtIso: z.string().nullable().optional(),
+  spokenAtIso: z.string().nullable().optional(),
   priority: z.enum(['high', 'medium', 'low']),
   assignedTo: z.string(),
   triggeredByNote: z.string().nullable(),
@@ -79,6 +87,8 @@ export const memoryGraphStatsSchema = z.object({
   openReminderCount: z.number().int().min(0),
   guestCount: z.number().int().min(0),
   noteCount: z.number().int().min(0),
+  episodeCount: z.number().int().min(0).optional(),
+  toolCallAuditCount: z.number().int().min(0).optional(),
 });
 export type MemoryGraphStats = z.infer<typeof memoryGraphStatsSchema>;
 
@@ -113,6 +123,9 @@ export const memoryCommandSchema = z.discriminatedUnion('kind', [
     text: z.string().trim().min(1).max(1_000),
     topic: memoryTopicSchema,
     loggedBy: z.string().trim().max(120).optional(),
+    validFromIso: z.string().trim().max(64).optional(),
+    episodeKind: z.enum(['chat_turn', 'voice_turn', 'tool_call', 'seed']).optional(),
+    evidenceText: z.string().trim().max(1_200).optional(),
   }),
   z.object({
     kind: z.literal('log_note'),
@@ -161,6 +174,11 @@ export const memoryCommandSchema = z.discriminatedUnion('kind', [
     limit: z.number().int().min(1).max(25).optional(),
   }),
   z.object({
+    kind: z.literal('query_slot_as_of'),
+    slot: z.string().trim().min(1).max(120),
+    asOfIso: z.string().trim().min(1).max(64),
+  }),
+  z.object({
     kind: z.literal('ingest_turn'),
     source: z.enum(['chat', 'voice']),
     userText: z.string().trim().min(1).max(4_000),
@@ -183,3 +201,9 @@ export const memoryCommandResultSchema = z.object({
   matchedSuppliers: z.array(memorySupplierSchema),
 });
 export type MemoryCommandResult = z.infer<typeof memoryCommandResultSchema>;
+
+export const proactiveReminderEventSchema = z.object({
+  reminder: memoryReminderSchema,
+  spokenPrompt: z.string(),
+});
+export type ProactiveReminderEvent = z.infer<typeof proactiveReminderEventSchema>;

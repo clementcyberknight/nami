@@ -81,6 +81,9 @@ export function FloatingVoiceOrb() {
     lastVoiceBadge,
     voiceError,
     dismissVoiceError,
+    proactiveReminderText,
+    proactiveReminderBadge,
+    dismissProactiveReminder,
     toggleVoiceSession,
     stopVoiceSession,
   } = useMayaAgent();
@@ -182,8 +185,14 @@ export function FloatingVoiceOrb() {
     );
   };
 
-  const showBubble = voiceActive || voiceConnecting || voiceError !== null;
-  const activeText = liveReply.trim() !== '' ? liveReply : liveTranscript;
+  const isProactiveBanner = !voiceActive && !voiceConnecting && proactiveReminderText !== null;
+  const showBubble = voiceActive || voiceConnecting || voiceError !== null || isProactiveBanner;
+  const activeText = isProactiveBanner
+    ? proactiveReminderText
+    : liveReply.trim() !== ''
+      ? liveReply
+      : liveTranscript;
+  const displayedBadge = isProactiveBanner ? proactiveReminderBadge : lastVoiceBadge;
 
   return (
     <div
@@ -198,7 +207,9 @@ export function FloatingVoiceOrb() {
                 ? 'Voice setup'
                 : voiceConnecting
                   ? 'Connecting to Maya…'
-                  : POSE_STATUS[orbPose]}
+                  : isProactiveBanner
+                    ? 'Maya Reminder'
+                    : POSE_STATUS[orbPose]}
             </span>
 
             {voiceActive ? (
@@ -216,7 +227,13 @@ export function FloatingVoiceOrb() {
               <CloseButton
                 size="xs"
                 aria-label="Dismiss voice notice"
-                onClick={dismissVoiceError}
+                onClick={() => {
+                  if (isProactiveBanner) {
+                    dismissProactiveReminder();
+                  } else {
+                    dismissVoiceError();
+                  }
+                }}
               />
             )}
           </div>
@@ -240,16 +257,16 @@ export function FloatingVoiceOrb() {
             </div>
           ) : (
             <>
-              {lastVoiceBadge !== null && (
+              {displayedBadge !== null && (
                 <div>
-                  <Chip variant="caption" color={BADGE_CHIP_COLOR[lastVoiceBadge.tone]}>
-                    {lastVoiceBadge.label}
+                  <Chip variant="caption" color={BADGE_CHIP_COLOR[displayedBadge.tone]}>
+                    {displayedBadge.label}
                   </Chip>
                 </div>
               )}
 
               {activeText.trim() !== '' ? (
-                <p className="line-clamp-3 text-body-2-regular text-text-secondary">
+                <p className="line-clamp-4 text-body-2-regular text-text-secondary">
                   {activeText}
                 </p>
               ) : (

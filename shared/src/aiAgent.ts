@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { chatToolBadgeSchema, chatToolStepSchema } from './chat.ts';
-import { memoryCommandResultSchema, memoryCommandSchema } from './memory.ts';
+import {
+  memoryCommandResultSchema,
+  memoryCommandSchema,
+  proactiveReminderEventSchema,
+} from './memory.ts';
 
 export const AI_PROVIDER_IDS = ['auto', 'ollama', 'deepseek', 'openai', 'local'] as const;
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number];
@@ -427,6 +431,10 @@ export const coreToMainMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('memory_error'),
     requestId: z.string(),
     message: z.string(),
+  }),
+  z.object({
+    type: z.literal('reminder_due'),
+    payload: proactiveReminderEventSchema,
   }),
   z.object({
     type: z.literal('shutdown_ack'),

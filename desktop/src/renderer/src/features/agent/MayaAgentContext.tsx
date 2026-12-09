@@ -31,6 +31,7 @@ import type { ProductCandidate } from './candidates';
 import type { AgentAppController } from './executor';
 import { useChatAgentSession } from './hooks/useChatAgentSession';
 import { useLiveVoiceSession } from './hooks/useLiveVoiceSession';
+import { useProactiveReminders } from './hooks/useProactiveReminders';
 
 export interface MayaAgentContextValue {
   readonly voiceSettings: VoiceAgentSettings;
@@ -53,6 +54,10 @@ export interface MayaAgentContextValue {
   readonly lastVoiceBadge: ChatToolBadge | null;
   readonly voiceError: string | null;
   readonly dismissVoiceError: () => void;
+  readonly proactiveSpeaking: boolean;
+  readonly proactiveReminderText: string | null;
+  readonly proactiveReminderBadge: ChatToolBadge | null;
+  readonly dismissProactiveReminder: () => void;
   readonly toggleVoiceSession: () => Promise<void>;
   readonly stopVoiceSession: () => Promise<void>;
   readonly isChatThinking: boolean;
@@ -150,6 +155,26 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
     },
   });
 
+  const proactive = useProactiveReminders({
+    chatThreadsRef,
+    voiceActive: voice.voiceActive,
+    onReminderTriggered: () => {
+      void refreshMemoryBriefing();
+    },
+  });
+
+  const effectiveOrbPose: OrbPose =
+    !voice.voiceActive && proactive.proactiveSpeaking ? 'speaking' : voice.orbPose;
+
+  const toggleOrInterruptVoice = useCallback(async (): Promise<void> => {
+    if (!voice.voiceActive && proactive.proactiveSpeaking) {
+      proactive.dismissProactiveReminder();
+      return;
+    }
+    proactive.dismissProactiveReminder();
+    await voice.toggleVoiceSession();
+  }, [proactive, voice]);
+
   const value = useMemo<MayaAgentContextValue>(
     () => ({
       voiceSettings,
@@ -163,6 +188,9 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
       executeMemoryCommand,
       refreshMemoryBriefing,
       ...voice,
+      orbPose: effectiveOrbPose,
+      toggleVoiceSession: toggleOrInterruptVoice,
+      ...proactive,
       ...chat,
     }),
     [
@@ -177,6 +205,9 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
       executeMemoryCommand,
       refreshMemoryBriefing,
       voice,
+      effectiveOrbPose,
+      toggleOrInterruptVoice,
+      proactive,
       chat,
     ],
   );

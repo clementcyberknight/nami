@@ -16,6 +16,7 @@ import {
   memoryCommandSchema,
   type MemoryCommand,
   type MemoryCommandResult,
+  type ProactiveReminderEvent,
 } from './memory.ts';
 import {
   onboardingProfileSchema,
@@ -122,6 +123,7 @@ export interface PosDesktopApi {
   readonly runAgentChatTurn: (input: AgentRunChatInput) => Promise<Result<boolean>>;
   readonly cancelAgentChatTurn: (input: AgentCancelChatInput) => Promise<Result<boolean>>;
   readonly executeMemoryCommand: (input: MemoryCommand) => Promise<Result<MemoryCommandResult>>;
+  readonly onReminderDue: (listener: (event: ProactiveReminderEvent) => void) => () => void;
   readonly onAgentChatEvent: (listener: (event: AgentChatStreamEvent) => void) => () => void;
   readonly getVoiceAgentSettings: () => Promise<Result<VoiceAgentSettings>>;
   readonly saveVoiceAgentSettings: (input: SaveVoiceAgentSettingsInput) => Promise<Result<VoiceAgentSettings>>;

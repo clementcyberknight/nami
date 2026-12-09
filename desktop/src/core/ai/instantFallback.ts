@@ -175,12 +175,20 @@ export async function runInstantAgentFallback(
     }
 
     const createRemMatch =
-      /^(?:please\s+)?remind\s+(?:me|us|staff|kitchen)\s+(?:(tomorrow[^,]*?|tonight[^,]*?|at\s+[\d:apm\s]+|in\s+\d+\s+\w+)\s+)?to\s+(.+)/i.exec(
+      /^(?:please\s+)?remind\s+(?:me|us|staff|kitchen)\s+(?:(tomorrow[^,]*?|tonight[^,]*?|right\s+now|at\s+[\d:apm\s]+|in\s+\d+(?:\.\d+)?\s+\w+)\s+)?to\s+(.+)/i.exec(
         text,
       );
     if (createRemMatch?.[2] !== undefined) {
-      const dueText = createRemMatch[1]?.trim() ?? 'Next shift';
-      const remText = createRemMatch[2].trim();
+      const rawBody = createRemMatch[2].trim();
+      const trailingTime =
+        /\s+\b(in\s+\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)|tomorrow(?:\s+at\s+[\d:apm\s]+)?|tonight(?:\s+at\s+[\d:apm\s]+)?|at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)|right\s+now)[.!?]*$/i.exec(
+          rawBody,
+        );
+      const dueText = createRemMatch[1]?.trim() ?? trailingTime?.[1]?.trim() ?? 'Next shift';
+      const remText =
+        createRemMatch[1] === undefined && trailingTime !== null
+          ? rawBody.slice(0, trailingTime.index).trim()
+          : rawBody.replace(/[.!?]+$/, '').trim();
       const topic = inferMemoryTopic(lower);
       const res = await invokeTool(tools.manageMemoryReminders, {
         action: 'create',

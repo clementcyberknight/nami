@@ -1,4 +1,4 @@
-import { BrowserWindow, utilityProcess, type UtilityProcess } from 'electron';
+import { BrowserWindow, Notification, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
 import {
   coreToMainMessageSchema,
@@ -7,7 +7,7 @@ import {
   type MainToCoreMessage,
 } from '@pos/shared/aiAgent';
 import { IPC_PUSH_CHANNELS } from '@pos/shared/ipcChannels';
-import type { MemoryCommand, MemoryCommandResult } from '@pos/shared/memory';
+import type { MemoryCommand, MemoryCommandResult, ProactiveReminderEvent } from '@pos/shared/memory';
 import type { AiSettingsStore } from './aiSettingsStore';
 import type { Logger } from './logger';
 
@@ -31,6 +31,17 @@ function broadcastAgentEvent(event: AgentChatStreamEvent): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) {
       win.webContents.send(IPC_PUSH_CHANNELS.agentChatEvent, event);
+    }
+  }
+}
+
+function broadcastDueReminder(payload: ProactiveReminderEvent): void {
+  if (Notification.isSupported()) {
+    new Notification({ title: 'Maya Reminder', body: payload.reminder.text, silent: true }).show();
+  }
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) {
+      win.webContents.send(IPC_PUSH_CHANNELS.memoryReminderDue, payload);
     }
   }
 }
@@ -89,6 +100,8 @@ export function createCoreSupervisor(
       const msg = parsed.data;
       if (msg.type === 'stream_event') {
         broadcastAgentEvent(msg.event);
+      } else if (msg.type === 'reminder_due') {
+        broadcastDueReminder(msg.payload);
       } else if (msg.type === 'memory_result') {
         const pending = pendingMemoryCalls.get(msg.requestId);
         if (pending !== undefined) {

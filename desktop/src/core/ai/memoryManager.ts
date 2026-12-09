@@ -522,6 +522,8 @@ export async function ingestConversationTurnMemory(params: {
         text: fact.text,
         topic: fact.topic,
         loggedBy: ownerName,
+        episodeKind: source === 'voice' ? 'voice_turn' : 'chat_turn',
+        evidenceText: userText,
       });
       matchedFacts.push(...res.matchedFacts);
     }

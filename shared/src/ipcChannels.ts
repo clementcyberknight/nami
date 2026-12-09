@@ -30,4 +30,5 @@ export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
 export const IPC_PUSH_CHANNELS = {
   voiceEvent: 'voice:event',
   agentChatEvent: 'agent:chatEvent',
+  memoryReminderDue: 'memory:reminderDue',
 } as const;

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { MemoryBriefing, MemoryCommand, MemoryCommandResult } from '@pos/shared/memory';
+import type {
+  MemoryBriefing,
+  MemoryCommand,
+  MemoryCommandResult,
+  ProactiveReminderEvent,
+} from '@pos/shared/memory';
 import type { Result } from '@pos/shared/result';
 import { createRendererLogger, describeError } from '@/lib/logger';
 
@@ -8,6 +13,8 @@ const logger = createRendererLogger('relate-memory-api');
 export const relateMemoryDesktopClient = {
   execute: (command: MemoryCommand): Promise<Result<MemoryCommandResult>> =>
     window.posDesktop.executeMemoryCommand(command),
+  subscribeDueReminders: (listener: (event: ProactiveReminderEvent) => void): (() => void) =>
+    window.posDesktop.onReminderDue(listener),
 };
 
 export interface UseRelateMemoryResult {

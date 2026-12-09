@@ -27,6 +27,7 @@ if (!envResult.ok) {
 const logger = createLogger('lifecycle');
 
 app.enableSandbox();
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 registerAppScheme();
 
 if (!app.requestSingleInstanceLock()) {

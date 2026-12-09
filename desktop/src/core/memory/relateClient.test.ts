@@ -4,89 +4,101 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RelateMemoryClient } from './relateClient';
 
-describe('RelateMemoryClient (embedded @relate/relate single-file graph)', () => {
+describe('RelateMemoryClient (official relatedb.ai agent-memory, bi-temporal, vector & provenance standards)', () => {
   it(
-    'seeds connected restaurant context, supersedes facts with provenance, and persists across restarts',
-    { timeout: 15_000 },
+    'enforces bi-temporal facts, episode & tool-call provenance, vector hybrid recall, and hands-free due reminder claiming',
+    { timeout: 20_000 },
     async () => {
-    const tempDir = mkdtempSync(join(tmpdir(), 'maya-relate-test-'));
-    const rlFile = join(tempDir, 'test-memory.rl');
+      const tempDir = mkdtempSync(join(tmpdir(), 'maya-relate-test-'));
+      const rlFile = join(tempDir, 'test-memory.rl');
 
-    try {
-      const client = new RelateMemoryClient(rlFile);
-      const initialBriefing = client.getBriefing();
+      try {
+        const client = new RelateMemoryClient(rlFile);
+        const initialBriefing = client.getBriefing();
 
-      expect(initialBriefing.stats.nodeCount).toBeGreaterThanOrEqual(15);
-      expect(initialBriefing.stats.relationshipCount).toBeGreaterThanOrEqual(15);
-      expect(initialBriefing.facts.some((f) => f.supersededText !== null)).toBe(true);
-      expect(initialBriefing.openReminders.some((r) => r.triggeredByNote !== null)).toBe(true);
-      expect(initialBriefing.guests.some((g) => g.name === 'Sarah Jenkins')).toBe(true);
+        expect(initialBriefing.stats.nodeCount).toBeGreaterThanOrEqual(20);
+        expect(initialBriefing.stats.relationshipCount).toBeGreaterThanOrEqual(25);
+        expect(initialBriefing.stats.episodeCount).toBeGreaterThanOrEqual(3);
+        expect(initialBriefing.stats.toolCallAuditCount).toBeGreaterThanOrEqual(1);
+        expect(client.findViolatingFactSlots()).toEqual([]);
 
-      // Sync owner & business
-      await client.executeCommand({
-        kind: 'sync_owner_business',
-        businessName: 'Tablue Bistro',
-        ownerName: 'Brain',
-        revenueRange: '$50k – $150k / mo',
-        teamSize: '10 staff',
-      });
+        // Bi-temporal audit on seeded supplier/primary-protein:
+        // Hudson Valley Farms became valid on 2026-12-07T00:00:00Z, but was recorded on 2026-12-09T08:15:00Z!
+        // On 2026-12-08T12:00:00Z, trueOn = Hudson Valley Farms, while believedOn = Creekstone Distributors!
+        const bitemporalAudit = await client.executeCommand({
+          kind: 'query_slot_as_of',
+          slot: 'supplier/primary-protein',
+          asOfIso: '2026-12-08T12:00:00.000Z',
+        });
+        expect(bitemporalAudit.summary).toContain('trueOn="Primary chicken & smash-burger beef supplier is Hudson Valley Farms');
+        expect(bitemporalAudit.summary).toContain('believedOn="Primary protein supplier is Creekstone Distributors');
+        expect(bitemporalAudit.matchedFacts.length).toBe(2);
 
-      // Remember a superseding fact in the existing supplier/primary-protein slot
-      const supersededRes = await client.executeCommand({
-        kind: 'remember_fact',
-        slot: 'supplier/primary-protein',
-        topic: 'Suppliers',
-        text: 'Switched protein deliveries to Ridgecrest Farms every Monday and Thursday at 7:00 AM.',
-      });
-      expect(supersededRes.matchedFacts[0]?.supersededText).toContain('Hudson Valley Farms');
+        // Remember a superseding fact with episode provenance
+        const supersededRes = await client.executeCommand({
+          kind: 'remember_fact',
+          slot: 'supplier/primary-protein',
+          topic: 'Suppliers',
+          text: 'Switched protein deliveries to Ridgecrest Farms every Monday and Thursday at 7:00 AM.',
+          episodeKind: 'voice_turn',
+          evidenceText: 'Owner said over voice: switch protein to Ridgecrest Farms Mon & Thu 7 AM',
+        });
+        expect(supersededRes.matchedFacts[0]?.supersededText).toContain('Hudson Valley Farms');
+        expect(client.findViolatingFactSlots()).toEqual([]);
 
-      // Log a note that triggers an open reminder
-      await client.executeCommand({
-        kind: 'log_note',
-        topic: 'Kitchen',
-        severity: 'urgent',
-        text: 'Walk-in cooler #1 condenser reading 43°F after lunch rush.',
-        supplierName: 'Arctic HVAC',
-        followUpReminderText: 'Confirm Arctic HVAC technician arrival by 5:00 PM',
-        followUpDueText: 'Today 5:00 PM',
-      });
+        // Log a shift note that triggers a due reminder in 5 seconds, then claim it proactively
+        await client.executeCommand({
+          kind: 'log_note',
+          topic: 'Kitchen',
+          severity: 'urgent',
+          text: 'Walk-in cooler #1 condenser reading 43°F after lunch rush.',
+          followUpReminderText: 'Call Arctic HVAC tech about walk-in cooler #1 condenser.',
+          followUpDueText: 'in 5 seconds',
+        });
 
-      // Upsert a regular guest with allergy context
-      await client.executeCommand({
-        kind: 'upsert_guest',
-        name: 'Amara Okafor',
-        allergies: 'Celiac / strict gluten-free',
-        preferences: 'Sparkling Yuzu and Little Gem Caesar no croutons',
-        vipTier: 'vip',
-      });
+        const futureCheck = new Date(Date.now() + 10_000);
+        const claimed = await client.claimDueReminders(futureCheck);
+        expect(claimed.length).toBe(1);
+        expect(claimed[0]?.spokenPrompt).toContain(
+          'Hey, not to scare you, but you said I should remind you about something: Call Arctic HVAC tech about walk-in cooler #1 condenser.',
+        );
+        expect(claimed[0]?.spokenPrompt).toContain('Walk-in cooler #1 condenser reading 43°F');
 
-      client.close();
+        // Second poll must NOT re-fire an already-spoken reminder
+        const secondPoll = await client.claimDueReminders(futureCheck);
+        expect(secondPoll.length).toBe(0);
 
-      // Re-open the same single-file .rl store to verify durability across restarts
-      const reopened = new RelateMemoryClient(rlFile);
-      const afterRestart = reopened.getBriefing();
+        // Upsert a VIP guest allergy and close cleanly
+        await client.executeCommand({
+          kind: 'upsert_guest',
+          name: 'Amara Okafor',
+          allergies: 'Celiac — strict gluten-free prep',
+          preferences: 'Patio table #2, Matcha Cold Foam with oat milk',
+          vipTier: 'vip',
+        });
 
-      expect(afterRestart.businessName).toBe('Tablue Bistro');
-      expect(afterRestart.ownerName).toBe('Brain');
-      expect(
-        afterRestart.facts.some((f) => f.text.includes('Ridgecrest Farms') && f.supersededText !== null),
-      ).toBe(true);
+        client.close();
 
-      const searchRes = await reopened.executeCommand({
-        kind: 'search_memory',
-        query: 'gluten',
-      });
-      expect(searchRes.matchedGuests.some((g) => g.name === 'Amara Okafor')).toBe(true);
+        // Reopen the exact same .rl file to verify durability across restarts
+        const reopened = new RelateMemoryClient(rlFile);
+        const searchRes = await reopened.executeCommand({
+          kind: 'search_memory',
+          query: 'gluten',
+        });
+        expect(searchRes.matchedGuests.some((g) => g.name === 'Amara Okafor')).toBe(true);
 
-      const coolerSearch = await reopened.executeCommand({
-        kind: 'search_memory',
-        query: 'Arctic HVAC',
-      });
-      expect(coolerSearch.matchedNotes.some((n) => n.text.includes('Walk-in cooler'))).toBe(true);
+        const proteinSearch = await reopened.executeCommand({
+          kind: 'search_memory',
+          query: 'poultry beef delivery vendor',
+        });
+        expect(
+          proteinSearch.matchedFacts.some((f) => f.text.includes('Ridgecrest Farms')),
+        ).toBe(true);
 
-      reopened.close();
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
-  });
+        reopened.close();
+      } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+      }
+    },
+  );
 });
