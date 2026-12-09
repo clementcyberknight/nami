@@ -4,6 +4,7 @@ import { Chip, type ChipColor } from '@/components/base/badges/chip';
 import { Button } from '@/components/base/buttons/button';
 import { Select, SelectItem } from '@/components/base/select/select';
 import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from '@/components/base/table/table';
+import { useNavigation } from '@/features/shell/NavigationContext';
 import { formatCount, formatMoney } from '@/lib/format';
 import { AlertIcon, CalendarIcon, EmptyBoxIcon, InventoryIcon, PlusIcon } from '@/ui/icons';
 import { ProductThumb } from '@/ui/ProductThumb';
@@ -73,7 +74,7 @@ export function InventoryPage() {
   const stats = useMemo(() => buildStats(items, today), [items, today]);
   const categories = useMemo(() => [...new Set(items.map((item) => item.category))].sort(), [items]);
 
-  const [query, setQuery] = useState('');
+  const { inventorySearchQuery: query, setInventorySearchQuery: setQuery } = useNavigation();
   const [category, setCategory] = useState<string>(ALL);
 
   const visible = useMemo(() => {

@@ -1,7 +1,12 @@
 import { lazy } from 'react';
 
-export { InventoryProvider, useInventory } from './InventoryContext';
-export type { InventoryItem, NewInventoryItem } from './types';
+export {
+  InventoryProvider,
+  useInventory,
+  type InventoryContextValue,
+  type StockAdjustment,
+} from './InventoryContext';
+export { stockStatus, type InventoryItem, type NewInventoryItem, type StockStatus } from './types';
 
 /** Loaded on demand to keep the startup bundle small. */
 export const InventoryPage = lazy(async () => {

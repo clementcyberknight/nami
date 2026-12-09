@@ -5,8 +5,13 @@ import { Button } from '@/components/base/buttons/button';
 import { Select, SelectItem } from '@/components/base/select/select';
 import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from '@/components/base/table/table';
 import { useStoreOperations } from '@/features/operations';
+import {
+  SALES_PAYMENT_FILTERS,
+  isSalesPaymentFilter,
+  useNavigation,
+  type SalesPaymentFilter,
+} from '@/features/shell/NavigationContext';
 import { formatCount, formatMoney, formatMoneyWhole } from '@/lib/format';
-import type { Timeframe } from '@/lib/timeframe';
 import { CardIcon, CashIcon, ReceiptIcon, RefundIcon, RevenueIcon } from '@/ui/icons';
 import { SearchInput } from '@/ui/SearchInput';
 import { SurfaceCard } from '@/ui/SurfaceCard';
@@ -15,10 +20,7 @@ import { getSampleSales } from '../sampleData';
 import type { PaymentMethod, Sale } from '../types';
 import { RefundSaleModal } from './RefundSaleModal';
 
-const PAYMENT_FILTERS = ['all', 'card', 'cash', 'transfer', 'store_credit', 'split'] as const;
-type PaymentFilter = (typeof PAYMENT_FILTERS)[number];
-
-const PAYMENT_FILTER_LABELS: Readonly<Record<PaymentFilter, string>> = {
+const PAYMENT_FILTER_LABELS: Readonly<Record<SalesPaymentFilter, string>> = {
   all: 'All payments',
   card: 'Card',
   cash: 'Cash',
@@ -36,10 +38,6 @@ const PAYMENT_LABELS: Readonly<Record<PaymentMethod, string>> = {
 };
 
 const DATE_TIME = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-
-function isPaymentFilter(value: unknown): value is PaymentFilter {
-  return PAYMENT_FILTERS.some((filter) => filter === value);
-}
 
 function buildStats(sales: readonly Sale[]): Stat[] {
   const paid = sales.filter((sale) => sale.status === 'paid');
@@ -65,9 +63,14 @@ function buildStats(sales: readonly Sale[]): Stat[] {
 
 export function SalesPage() {
   const { recordedSales, refundedSaleIds, refundSale } = useStoreOperations();
-  const [timeframe, setTimeframe] = useState<Timeframe>('today');
-  const [payment, setPayment] = useState<PaymentFilter>('all');
-  const [query, setQuery] = useState('');
+  const {
+    salesTimeframe: timeframe,
+    setSalesTimeframe: setTimeframe,
+    salesPaymentFilter: payment,
+    setSalesPaymentFilter: setPayment,
+    salesSearchQuery: query,
+    setSalesSearchQuery: setQuery,
+  } = useNavigation();
   const [refundTarget, setRefundTarget] = useState<Sale | null>(null);
 
   const sampleSales = useMemo(() => getSampleSales(timeframe, new Date()), [timeframe]);
@@ -107,11 +110,11 @@ export function SalesPage() {
               aria-label="Payment method"
               value={payment}
               onChange={(key) => {
-                if (isPaymentFilter(key)) setPayment(key);
+                if (isSalesPaymentFilter(key)) setPayment(key);
               }}
               triggerClassName="min-w-36"
             >
-              {PAYMENT_FILTERS.map((filter) => (
+              {SALES_PAYMENT_FILTERS.map((filter) => (
                 <SelectItem key={filter} id={filter} textValue={PAYMENT_FILTER_LABELS[filter]}>
                   {PAYMENT_FILTER_LABELS[filter]}
                 </SelectItem>

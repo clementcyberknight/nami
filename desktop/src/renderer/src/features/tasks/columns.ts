@@ -6,7 +6,7 @@ import {
   StatusReviewIcon,
   StatusTodoIcon,
 } from '@/ui/icons';
-import type { TaskPriority, TaskStatus } from './types';
+import { TASK_STATUSES, type TaskPriority, type TaskStatus } from './types';
 
 type IconComponent = ComponentType<{ className?: string }>;
 
@@ -28,3 +28,8 @@ export const PRIORITY_META: Readonly<Record<TaskPriority, { label: string; color
   medium: { label: 'Medium', color: 'orange' },
   low: { label: 'Low', color: 'lime' },
 };
+
+export function adjacentStatus(status: TaskStatus, offset: -1 | 1): TaskStatus | null {
+  const index = TASK_STATUSES.indexOf(status) + offset;
+  return TASK_STATUSES[index] ?? null;
+}

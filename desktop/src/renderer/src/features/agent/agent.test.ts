@@ -1,0 +1,541 @@
+import { describe, expect, it } from 'vitest';
+import type { InventoryItem, NewInventoryItem } from '@/features/inventory/types';
+import {
+  addProductQuantityToLines,
+  calculateOrderTotals,
+  setProductQuantityInLines,
+  stepLineQuantity,
+} from '@/features/pos/domain';
+import type {
+  CompletedOrderReceipt,
+  OrderLine,
+  PosPaymentMethod,
+  SinglePaymentMethod,
+  SplitPaymentBreakdown,
+} from '@/features/pos/types';
+import type { Sale } from '@/features/sales/types';
+import type { AppPage, SalesPaymentFilter } from '@/features/shell/NavigationContext';
+import type { Task, TaskStatus } from '@/features/tasks/types';
+import type { Timeframe } from '@/lib/timeframe';
+import { matchInventoryProducts, parseCandidateSelection, type ProductCandidate } from './candidates';
+import { executeAgentTool, type AgentAppController } from './executor';
+import { LocalAgentSession } from './localRouter';
+
+function createHarness() {
+  let activePage: AppPage = 'dashboard';
+  let settingsOpen = false;
+  let dashboardTimeframe: Timeframe = 'today';
+  let salesTimeframe: Timeframe = 'today';
+  let salesPaymentFilter: SalesPaymentFilter = 'all';
+  let salesSearchQuery = '';
+  let inventorySearchQuery = '';
+  let posSearchQuery = '';
+  let posCategory = 'all';
+
+  let items: InventoryItem[] = [
+    {
+      id: 'i1',
+      name: 'Grilled Chicken Bowl',
+      category: 'Mains',
+      priceCents: 1_450,
+      quantity: 20,
+      unit: 'bowls',
+      reorderLevel: 5,
+      expiresOn: null,
+      imageUrl: null,
+    },
+    {
+      id: 'i2',
+      name: 'Iced Oat Latte',
+      category: 'Drinks',
+      priceCents: 525,
+      quantity: 30,
+      unit: 'cups',
+      reorderLevel: 8,
+      expiresOn: null,
+      imageUrl: null,
+    },
+    {
+      id: 'i3',
+      name: 'Iced Matcha Latte',
+      category: 'Drinks',
+      priceCents: 575,
+      quantity: 12,
+      unit: 'cups',
+      reorderLevel: 5,
+      expiresOn: null,
+      imageUrl: null,
+    },
+  ];
+
+  let taxRateBps = 800;
+  let activeShift: { id: string; openedAt: string; openingCashCents: number; salesIds: string[] } | null = {
+    id: 'shift-1',
+    openedAt: '2026-12-09T09:00:00.000Z',
+    openingCashCents: 20_000,
+    salesIds: [],
+  };
+  const recordedSales: Sale[] = [];
+  const refundedSaleIds = new Set<string>();
+
+  let lines: readonly OrderLine[] = [];
+  let payment: PosPaymentMethod = 'cash';
+  let paymentMethodConfirmed = false;
+  let checkoutConfirmed = false;
+  let splitBreakdown: SplitPaymentBreakdown | null = null;
+  let splitModalOpen = false;
+  let lastReceipt: CompletedOrderReceipt | null = null;
+  let receiptModalOpen = false;
+  let printCount = 0;
+
+  const tasks: Task[] = [];
+  let pendingCandidates: readonly ProductCandidate[] = [];
+
+  const getController = (): AgentAppController => ({
+    now: () => new Date('2026-12-09T12:00:00.000Z'),
+    pendingCandidates,
+    setPendingCandidates: (next) => {
+      pendingCandidates = next;
+    },
+    navigation: {
+      businessName: 'Maya Bistro',
+      ownerName: 'Alex Rivera',
+      activePage,
+      setActivePage: (p) => {
+        activePage = p;
+      },
+      settingsOpen,
+      setSettingsOpen: (o) => {
+        settingsOpen = o;
+      },
+      dashboardTimeframe,
+      setDashboardTimeframe: (t) => {
+        dashboardTimeframe = t;
+      },
+      salesTimeframe,
+      setSalesTimeframe: (t) => {
+        salesTimeframe = t;
+      },
+      salesPaymentFilter,
+      setSalesPaymentFilter: (f) => {
+        salesPaymentFilter = f;
+      },
+      salesSearchQuery,
+      setSalesSearchQuery: (q) => {
+        salesSearchQuery = q;
+      },
+      inventorySearchQuery,
+      setInventorySearchQuery: (q) => {
+        inventorySearchQuery = q;
+      },
+      posSearchQuery,
+      setPosSearchQuery: (q) => {
+        posSearchQuery = q;
+      },
+      posCategory,
+      setPosCategory: (c) => {
+        posCategory = c;
+      },
+    },
+    inventory: {
+      get items() {
+        return items;
+      },
+      addItem: (item: NewInventoryItem) => {
+        items = [{ ...item, id: `i${String(items.length + 1)}` }, ...items];
+      },
+      deductStock: (deductions) => {
+        for (const d of deductions) {
+          items = items.map((it) =>
+            it.id === d.itemId ? { ...it, quantity: Math.max(0, it.quantity - d.quantity) } : it,
+          );
+        }
+      },
+      restoreStock: (additions) => {
+        for (const a of additions) {
+          items = items.map((it) =>
+            it.id === a.itemId ? { ...it, quantity: it.quantity + a.quantity } : it,
+          );
+        }
+      },
+    },
+    operations: {
+      get taxRateBps() {
+        return taxRateBps;
+      },
+      setTaxRateBps: (bps) => {
+        taxRateBps = bps;
+      },
+      get activeShift() {
+        return activeShift;
+      },
+      openShift: (openingCashCents) => {
+        activeShift = {
+          id: 'shift-new',
+          openedAt: '2026-12-09T12:00:00.000Z',
+          openingCashCents,
+          salesIds: [],
+        };
+      },
+      closeShift: () => {
+        activeShift = null;
+      },
+      get shiftSummary() {
+        const gross = recordedSales.reduce((s, sale) => s + sale.totalCents, 0);
+        return {
+          orderCount: recordedSales.length,
+          refundCount: refundedSaleIds.size,
+          grossCents: gross,
+          cashCents: gross,
+          nonCashCents: 0,
+          expectedDrawerCents: (activeShift?.openingCashCents ?? 0) + gross,
+        };
+      },
+      get recordedSales() {
+        return recordedSales;
+      },
+      get refundedSaleIds() {
+        return refundedSaleIds;
+      },
+      recordSale: (input) => {
+        const sale: Sale = {
+          id: `sale-${String(recordedSales.length + 1)}`,
+          orderNumber: `#${String(1049 + recordedSales.length)}`,
+          soldAt: '2026-12-09T12:00:00.000Z',
+          itemCount: input.itemCount,
+          payment: input.payment,
+          status: 'paid',
+          totalCents: input.totalCents,
+          lines: input.lines,
+          ...(input.splitBreakdown !== undefined ? { splitBreakdown: input.splitBreakdown } : {}),
+        };
+        recordedSales.unshift(sale);
+        for (const line of input.lines) {
+          items = items.map((it) =>
+            it.id === line.itemId ? { ...it, quantity: it.quantity - line.quantity } : it,
+          );
+        }
+        return sale;
+      },
+      refundSale: (saleId) => {
+        refundedSaleIds.add(saleId);
+      },
+    },
+    posCart: {
+      get lines() {
+        return lines;
+      },
+      get totals() {
+        return calculateOrderTotals(lines, taxRateBps);
+      },
+      get payment() {
+        return payment;
+      },
+      get paymentMethodConfirmed() {
+        return paymentMethodConfirmed;
+      },
+      get checkoutConfirmed() {
+        return checkoutConfirmed;
+      },
+      get splitBreakdown() {
+        return splitBreakdown;
+      },
+      get splitModalOpen() {
+        return splitModalOpen;
+      },
+      get lastReceipt() {
+        return lastReceipt;
+      },
+      get receiptModalOpen() {
+        return receiptModalOpen;
+      },
+      isPrintingReceipt: false,
+      printError: null,
+      selectProduct: (item) => {
+        lines = addProductQuantityToLines(lines, item, 1);
+      },
+      addQuantity: (item, qty) => {
+        lines = addProductQuantityToLines(lines, item, qty);
+      },
+      setItemQuantity: (item, qty) => {
+        lines = setProductQuantityInLines(lines, item, qty);
+      },
+      stepQuantity: (itemId, delta) => {
+        lines = stepLineQuantity(lines, itemId, delta);
+      },
+      removeLine: (itemId) => {
+        lines = lines.filter((l) => l.itemId !== itemId);
+      },
+      clearCart: () => {
+        lines = [];
+        splitBreakdown = null;
+        checkoutConfirmed = false;
+      },
+      selectSinglePayment: (method: SinglePaymentMethod) => {
+        payment = method;
+        splitBreakdown = null;
+        paymentMethodConfirmed = true;
+      },
+      confirmSplit: (breakdown) => {
+        splitBreakdown = breakdown;
+        payment = 'split';
+        paymentMethodConfirmed = true;
+      },
+      setSplitModalOpen: (open) => {
+        splitModalOpen = open;
+      },
+      setReceiptModalOpen: (open) => {
+        receiptModalOpen = open;
+      },
+      setCheckoutConfirmed: (c) => {
+        checkoutConfirmed = c;
+      },
+      dismissReceipt: () => {
+        lastReceipt = null;
+        receiptModalOpen = false;
+      },
+      startNewSale: () => {
+        lastReceipt = null;
+        receiptModalOpen = false;
+        lines = [];
+        splitBreakdown = null;
+        checkoutConfirmed = false;
+        paymentMethodConfirmed = false;
+        payment = 'cash';
+      },
+      printLastReceipt: () => {
+        if (lastReceipt === null) return Promise.resolve(false);
+        printCount += 1;
+        return Promise.resolve(true);
+      },
+      chargeOrder: () => {
+        const totals = calculateOrderTotals(lines, taxRateBps);
+        const receiptLines = lines.map((l) => ({
+          itemId: l.itemId,
+          name: l.name,
+          quantity: l.quantity,
+          unitPriceCents: l.unitPriceCents,
+          lineTotalCents: l.unitPriceCents * l.quantity,
+        }));
+        const sale = getController().operations.recordSale({
+          payment,
+          totalCents: totals.totalCents,
+          itemCount: totals.itemCount,
+          lines: lines.map((l) => ({
+            itemId: l.itemId,
+            name: l.name,
+            quantity: l.quantity,
+            unitPriceCents: l.unitPriceCents,
+          })),
+          ...(payment === 'split' && splitBreakdown !== null ? { splitBreakdown } : {}),
+        });
+        lines = [];
+        lastReceipt = {
+          orderNumber: sale.orderNumber,
+          soldAt: sale.soldAt,
+          businessName: 'Maya Bistro',
+          cashierName: 'Alex Rivera',
+          lines: receiptLines,
+          subtotalCents: totals.subtotalCents,
+          taxRateBps,
+          taxCents: totals.taxCents,
+          totalCents: sale.totalCents,
+          payment,
+          splitBreakdown: payment === 'split' ? splitBreakdown : null,
+        };
+        receiptModalOpen = true;
+        return { ok: true, sale, receipt: lastReceipt };
+      },
+    },
+    tasks: {
+      get tasks() {
+        return tasks;
+      },
+      get tasksByStatus() {
+        const grouped: Record<TaskStatus, Task[]> = {
+          backlog: [],
+          todo: [],
+          in_progress: [],
+          for_review: [],
+        };
+        for (const t of tasks) grouped[t.status].push(t);
+        return grouped;
+      },
+      addTask: (input) => {
+        const created: Task = { ...input, id: `t${String(tasks.length + 1)}` };
+        tasks.push(created);
+        return created;
+      },
+      moveTask: (id, status) => {
+        const idx = tasks.findIndex((t) => t.id === id);
+        const found = tasks[idx];
+        if (found !== undefined) {
+          tasks[idx] = { ...found, status };
+        }
+      },
+    },
+  });
+
+  return {
+    getController,
+    getState: () => ({
+      activePage,
+      dashboardTimeframe,
+      items,
+      lines,
+      payment,
+      splitBreakdown,
+      recordedSales,
+      refundedSaleIds,
+      tasks,
+      taxRateBps,
+      activeShift,
+      printCount,
+    }),
+  };
+}
+
+describe('candidate disambiguation & matching', () => {
+  it('parses numeric and ordinal spoken choices', () => {
+    expect(parseCandidateSelection('1')).toBe(1);
+    expect(parseCandidateSelection('option 2 please')).toBe(2);
+    expect(parseCandidateSelection('the third one')).toBe(3);
+    expect(parseCandidateSelection('add 2 burgers')).toBeNull();
+  });
+
+  it('matches plural spoken product queries exactly', () => {
+    const harness = createHarness();
+    const { exact } = matchInventoryProducts(
+      harness.getController().inventory.items,
+      'Grilled Chicken Bowls',
+    );
+    expect(exact?.id).toBe('i1');
+  });
+});
+
+describe('Maya Agent unified tool suite & LocalAgentSession', () => {
+  it('switches pages and summarizes the dashboard', () => {
+    const harness = createHarness();
+    const navRes = executeAgentTool(harness.getController(), 'navigate_to_page', { page: 'pos' });
+    expect(navRes.ok).toBe(true);
+    expect(harness.getState().activePage).toBe('pos');
+
+    const dashRes = executeAgentTool(harness.getController(), 'get_dashboard_summary', {
+      timeframe: '30d',
+      navigate: true,
+    });
+    expect(dashRes.ok).toBe(true);
+    expect(harness.getState().activePage).toBe('dashboard');
+    expect(harness.getState().dashboardTimeframe).toBe('30d');
+    expect(dashRes.message).toContain('Last 30 days Dashboard');
+  });
+
+  it('disambiguates ambiguous product searches, configures split payment with remaining_to, and enforces checkout confirmation', () => {
+    const harness = createHarness();
+
+    // Ambiguous "latte" returns numbered candidates
+    const ambig = executeAgentTool(harness.getController(), 'pos_add_item', {
+      query: 'latte',
+      quantity: 2,
+    });
+    expect(ambig.ok).toBe(false);
+    expect(ambig.candidates?.length).toBe(2);
+
+    // Selecting candidate 1 resolves Iced Oat Latte ($5.25 * 2 = $10.50; 8% tax = $0.84; total = $11.34 = 1134 cents)
+    const resolved = executeAgentTool(harness.getController(), 'pos_add_item', {
+      candidate_number: 1,
+      quantity: 2,
+    });
+    expect(resolved.ok).toBe(true);
+    expect(harness.getController().posCart.totals.totalCents).toBe(1_134);
+
+    // Split payment: $5.00 cash + remaining_to card ($6.34 = 634 cents)
+    const splitRes = executeAgentTool(harness.getController(), 'pos_set_split_payment', {
+      cash_dollars: 5,
+      remaining_to: 'card',
+    });
+    expect(splitRes.ok).toBe(true);
+    expect(harness.getState().payment).toBe('split');
+    expect(harness.getState().splitBreakdown).toEqual({
+      cash: 500,
+      transfer: 0,
+      card: 634,
+      store_credit: 0,
+    });
+
+    // First complete_sale call asks confirmation instead of charging silently
+    const confirmStep = executeAgentTool(harness.getController(), 'pos_complete_sale', {
+      confirmed: false,
+    });
+    expect(confirmStep.ok).toBe(true);
+    expect(confirmStep.payload.checkout).toBe('ask_confirmation');
+    expect(harness.getState().recordedSales.length).toBe(0);
+
+    // Confirmed call charges order and deducts stock
+    const completeStep = executeAgentTool(harness.getController(), 'pos_complete_sale', {
+      confirmed: true,
+    });
+    expect(completeStep.ok).toBe(true);
+    expect(harness.getState().recordedSales.length).toBe(1);
+    expect(harness.getState().recordedSales[0]?.orderNumber).toBe('#1049');
+    expect(harness.getState().items.find((i) => i.id === 'i2')?.quantity).toBe(28);
+  });
+
+  it('adds inventory products, creates/moves tasks, and handles multi-turn refund confirmation in LocalAgentSession', () => {
+    const harness = createHarness();
+    const local = new LocalAgentSession();
+
+    const invTurn = local.runTurn(
+      harness.getController(),
+      'Add product 15 Sparkling Water in Drinks at $3.50',
+    );
+    expect(invTurn.reply).toContain('Sparkling Water');
+    expect(harness.getState().items[0]?.priceCents).toBe(350);
+
+    const taskTurn = local.runTurn(
+      harness.getController(),
+      'Add task Order fresh mozzarella high priority',
+    );
+    expect(taskTurn.reply).toContain('Order fresh mozzarella');
+    expect(harness.getState().tasks[0]?.priority).toBe('high');
+
+    const moveTurn = local.runTurn(
+      harness.getController(),
+      'Move Order fresh mozzarella to in progress',
+    );
+    expect(moveTurn.reply).toContain('In Progress');
+    expect(harness.getState().tasks[0]?.status).toBe('in_progress');
+
+    // Refund confirmation gate
+    const askRefund = local.runTurn(harness.getController(), 'Refund #1048');
+    expect(askRefund.reply).toContain('Please confirm');
+    expect(harness.getState().refundedSaleIds.size).toBe(0);
+
+    const confirmRefund = local.runTurn(harness.getController(), 'Yes, confirm');
+    expect(confirmRefund.reply).toContain('Refunded order #1048');
+    expect(harness.getState().refundedSaleIds.size).toBe(1);
+  });
+
+  it('prints thermal receipt and starts next sale after checkout', () => {
+    const harness = createHarness();
+    const local = new LocalAgentSession();
+
+    const noReceiptPrint = executeAgentTool(harness.getController(), 'pos_print_receipt', {});
+    expect(noReceiptPrint.ok).toBe(false);
+
+    executeAgentTool(harness.getController(), 'pos_add_item', {
+      query: 'Grilled Chicken Bowl',
+      quantity: 1,
+    });
+    executeAgentTool(harness.getController(), 'pos_complete_sale', { confirmed: true });
+
+    const printTurn = local.runTurn(harness.getController(), 'Print thermal receipt');
+    expect(printTurn.reply).toContain('#1049');
+    expect(harness.getState().printCount).toBe(1);
+
+    const nextSaleTurn = local.runTurn(harness.getController(), 'Start next sale');
+    expect(nextSaleTurn.reply).toContain('ready for the next sale');
+    expect(harness.getController().posCart.lastReceipt).toBeNull();
+    expect(harness.getController().posCart.receiptModalOpen).toBe(false);
+  });
+});

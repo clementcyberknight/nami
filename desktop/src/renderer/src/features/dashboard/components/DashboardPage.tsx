@@ -1,11 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { OrdersChartCard } from '@/components/application/dashboard/orders-chart-card';
 import { StatCards, type Stat } from '@/components/application/dashboard/stat-cards';
+import { useInventory } from '@/features/inventory';
+import { useStoreOperations } from '@/features/operations';
+import { useNavigation } from '@/features/shell/NavigationContext';
 import { describeDelta, formatCount, formatMoney, formatMoneyCompact, formatMoneyWhole } from '@/lib/format';
-import { PREVIOUS_PERIOD_LABELS, TIMEFRAME_LABELS, type Timeframe } from '@/lib/timeframe';
+import { PREVIOUS_PERIOD_LABELS, TIMEFRAME_LABELS } from '@/lib/timeframe';
 import { AverageIcon, ItemsIcon, ReceiptIcon, RevenueIcon } from '@/ui/icons';
 import { TimeframeSelect } from '@/ui/TimeframeSelect';
-import { getSampleDashboard } from '../sampleData';
+import { buildLiveDashboardData } from '../buildLiveDashboard';
 import type { DashboardMetrics } from '../types';
 import { ExpiringProductsCard } from './ExpiringProductsCard';
 import { RecentSalesCard } from './RecentSalesCard';
@@ -31,8 +34,21 @@ function buildStats({ current, previous }: DashboardMetrics): Stat[] {
 }
 
 export function DashboardPage() {
-  const [timeframe, setTimeframe] = useState<Timeframe>('today');
-  const data = useMemo(() => getSampleDashboard(timeframe, new Date()), [timeframe]);
+  const { dashboardTimeframe, setDashboardTimeframe } = useNavigation();
+  const { recordedSales, refundedSaleIds } = useStoreOperations();
+  const { items } = useInventory();
+
+  const data = useMemo(
+    () =>
+      buildLiveDashboardData({
+        timeframe: dashboardTimeframe,
+        now: new Date(),
+        recordedSales,
+        refundedSaleIds,
+        inventoryItems: items,
+      }),
+    [dashboardTimeframe, recordedSales, refundedSaleIds, items],
+  );
   const stats = useMemo(() => buildStats(data.metrics), [data.metrics]);
   const chartData = useMemo(
     () => data.categories.map((row) => ({ label: row.category, current: row.currentCents, previous: row.previousCents })),
@@ -42,7 +58,7 @@ export function DashboardPage() {
   return (
     <div className="flex flex-col gap-4 p-6">
       <div className="flex items-center justify-end">
-        <TimeframeSelect value={timeframe} onChange={setTimeframe} />
+        <TimeframeSelect value={dashboardTimeframe} onChange={setDashboardTimeframe} />
       </div>
 
       <StatCards stats={stats} />
@@ -53,8 +69,8 @@ export function DashboardPage() {
           title="Sales by category"
           formatValue={formatMoneyWhole}
           formatAxis={formatMoneyCompact}
-          currentLabel={TIMEFRAME_LABELS[timeframe]}
-          previousLabel={PREVIOUS_PERIOD_LABELS[timeframe]}
+          currentLabel={TIMEFRAME_LABELS[dashboardTimeframe]}
+          previousLabel={PREVIOUS_PERIOD_LABELS[dashboardTimeframe]}
         />
         <ExpiringProductsCard products={data.expiring} />
       </div>

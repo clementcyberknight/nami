@@ -7,6 +7,26 @@ export const IPC_CHANNELS = {
   onboardingGetProfile: 'onboarding:getProfile',
   onboardingSaveProfile: 'onboarding:saveProfile',
   onboardingResetProfile: 'onboarding:resetProfile',
+  posPrintReceipt: 'pos:printReceipt',
+  agentGetSettings: 'agent:getSettings',
+  agentSaveSettings: 'agent:saveSettings',
+  agentRunChat: 'agent:runChat',
+  agentCancelChat: 'agent:cancelChat',
+  voiceGetSettings: 'voice:getSettings',
+  voiceSaveSettings: 'voice:saveSettings',
+  voiceStartSession: 'voice:startSession',
+  voiceStopSession: 'voice:stopSession',
+  voiceAppendAudio: 'voice:appendAudio',
+  voiceSendTextTurn: 'voice:sendTextTurn',
+  voiceSubmitToolOutput: 'voice:submitToolOutput',
+  voiceInterrupt: 'voice:interrupt',
+  voiceUpdateContext: 'voice:updateContext',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
+
+/** Push channels emitted from main -> renderer (subscribed via typed preload helpers). */
+export const IPC_PUSH_CHANNELS = {
+  voiceEvent: 'voice:event',
+  agentChatEvent: 'agent:chatEvent',
+} as const;

@@ -1,9 +1,23 @@
 import { app, BrowserWindow } from 'electron';
+import type { AiSettingsStore } from './aiSettingsStore';
+import type { CoreSupervisor } from './coreSupervisor';
 import type { IpcHandlerMap } from './ipcRouter';
+import type { Logger } from './logger';
 import type { OnboardingStore } from './onboardingStore';
+import { printThermalReceiptWindow } from './receiptPrinter';
+import type { VoiceAgentBridge } from './voiceAgentBridge';
+import type { VoiceSettingsStore } from './voiceSettingsStore';
 
-/** Main-process handlers. POS & AI business logic will live in the core utilityProcess. */
-export function createIpcHandlers(onboardingStore: OnboardingStore): IpcHandlerMap {
+export interface HandlerDependencies {
+  readonly onboardingStore: OnboardingStore;
+  readonly aiSettingsStore: AiSettingsStore;
+  readonly coreSupervisor: CoreSupervisor;
+  readonly voiceSettingsStore: VoiceSettingsStore;
+  readonly voiceBridge: VoiceAgentBridge;
+  readonly printLogger: Logger;
+}
+
+export function createIpcHandlers(deps: HandlerDependencies): IpcHandlerMap {
   return {
     'app:getInfo': () => ({
       name: app.getName(),
@@ -13,19 +27,29 @@ export function createIpcHandlers(onboardingStore: OnboardingStore): IpcHandlerM
       node: process.versions.node,
       platform: process.platform,
     }),
-    'onboarding:getProfile': () => onboardingStore.load(),
-    'onboarding:saveProfile': (input) => onboardingStore.save(input),
-    'onboarding:resetProfile': () => onboardingStore.reset(),
+    'onboarding:getProfile': () => deps.onboardingStore.load(),
+    'onboarding:saveProfile': (input) => deps.onboardingStore.save(input),
+    'onboarding:resetProfile': () => deps.onboardingStore.reset(),
+    'pos:printReceipt': (input) => printThermalReceiptWindow(input, deps.printLogger),
+    'agent:getSettings': () => deps.aiSettingsStore.getSettings(),
+    'agent:saveSettings': (input) => deps.aiSettingsStore.saveSettings(input),
+    'agent:runChat': (input) => deps.coreSupervisor.runChatTurn(input),
+    'agent:cancelChat': (input) => deps.coreSupervisor.cancelChatTurn(input.requestId),
+    'voice:getSettings': () => deps.voiceSettingsStore.getSettings(),
+    'voice:saveSettings': (input) => deps.voiceSettingsStore.saveSettings(input),
+    'voice:startSession': (input) => deps.voiceBridge.startSession(input),
+    'voice:stopSession': (input) => deps.voiceBridge.stopSession(input.sessionId),
+    'voice:appendAudio': (input) => deps.voiceBridge.appendAudio(input),
+    'voice:sendTextTurn': (input) => deps.voiceBridge.sendTextTurn(input),
+    'voice:submitToolOutput': (input) => deps.voiceBridge.submitToolOutput(input),
+    'voice:interrupt': (input) => deps.voiceBridge.interrupt(input),
+    'voice:updateContext': (input) => deps.voiceBridge.updateContext(input),
   };
 }
 
 export function focusExistingWindow(): void {
   const [window] = BrowserWindow.getAllWindows();
-  if (window === undefined) {
-    return;
-  }
-  if (window.isMinimized()) {
-    window.restore();
-  }
+  if (window === undefined) return;
+  if (window.isMinimized()) window.restore();
   window.focus();
 }

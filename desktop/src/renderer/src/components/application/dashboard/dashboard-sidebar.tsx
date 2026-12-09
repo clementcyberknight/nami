@@ -66,13 +66,13 @@ function NavItem({
         isSelected ? "bg-background-secondary-default" : "hover:bg-background-primary-hover",
       )}
     >
-      <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 flex-1 items-center gap-2">
         <Icon
           className={cx("size-5 shrink-0", isSelected ? "text-foreground-icon-primary" : "text-foreground-icon-secondary")}
           aria-hidden
         />
-        <Collapsible collapsed={collapsed}>
-          <span className={cx("text-body-medium whitespace-nowrap", isSelected ? "text-text-primary" : "text-text-secondary")}>
+        <Collapsible collapsed={collapsed} className="min-w-0 flex-1">
+          <span className={cx("truncate text-body-medium", isSelected ? "text-text-primary" : "text-text-secondary")}>
             {label}
           </span>
         </Collapsible>

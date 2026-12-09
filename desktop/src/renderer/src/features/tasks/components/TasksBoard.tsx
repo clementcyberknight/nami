@@ -1,14 +1,14 @@
 import { useCallback, useRef, useState } from 'react';
 import { Button } from '@/components/base/buttons/button';
 import { PlusIcon } from '@/ui/icons';
-import { COLUMNS } from '../columns';
-import { adjacentStatus, useTasksBoard } from '../hooks/useTasksBoard';
+import { COLUMNS, adjacentStatus } from '../columns';
+import { useTasks } from '../TasksContext';
 import type { TaskStatus } from '../types';
 import { NewTaskModal } from './NewTaskModal';
 import { TaskColumn } from './TaskColumn';
 
 export function TasksBoard() {
-  const { tasks, tasksByStatus, addTask, moveTask } = useTasksBoard();
+  const { tasks, tasksByStatus, addTask, moveTask } = useTasks();
   const boardRef = useRef<HTMLDivElement>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);

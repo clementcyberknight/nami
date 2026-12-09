@@ -1,19 +1,14 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Input } from '@/components/base/input/input';
 import { Tag, TagGroup } from '@/components/base/tag-group/tag-group';
 import { useInventory, type InventoryItem } from '@/features/inventory';
 import { useStoreOperations } from '@/features/operations';
+import { useNavigation } from '@/features/shell/NavigationContext';
 import { BarcodeIcon } from '@/ui/icons';
-import { addProductToLines, calculateOrderTotals, stepLineQuantity } from '../domain';
-import type {
-  CompletedOrderReceipt,
-  OrderLine,
-  PosPaymentMethod,
-  SinglePaymentMethod,
-  SplitPaymentBreakdown,
-} from '../types';
+import { usePosCart } from '../PosCartContext';
 import { OrderPanel } from './OrderPanel';
 import { ProductCard } from './ProductCard';
+import { SaleSuccessModal } from './SaleSuccessModal';
 import { SplitPaymentModal } from './SplitPaymentModal';
 
 const ALL_CATEGORY = 'all';
@@ -23,30 +18,48 @@ const SEARCH_FIELD_CLASS =
 
 export function PosPage() {
   const { items } = useInventory();
-  const { taxRateBps, activeShift, recordSale } = useStoreOperations();
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<string>(ALL_CATEGORY);
-  const [lines, setLines] = useState<readonly OrderLine[]>([]);
-  const [payment, setPayment] = useState<PosPaymentMethod>('cash');
-  const [splitBreakdown, setSplitBreakdown] = useState<SplitPaymentBreakdown | null>(null);
-  const [splitModalOpen, setSplitModalOpen] = useState(false);
-  const [lastReceipt, setLastReceipt] = useState<CompletedOrderReceipt | null>(null);
+  const { taxRateBps, activeShift } = useStoreOperations();
+  const { posSearchQuery, setPosSearchQuery, posCategory, setPosCategory } = useNavigation();
+  const {
+    lines,
+    totals,
+    payment,
+    splitBreakdown,
+    splitModalOpen,
+    lastReceipt,
+    receiptModalOpen,
+    isPrintingReceipt,
+    printError,
+    selectProduct,
+    stepQuantity,
+    clearCart,
+    selectSinglePayment,
+    confirmSplit,
+    setSplitModalOpen,
+    setReceiptModalOpen,
+    startNewSale,
+    printLastReceipt,
+    chargeOrder,
+  } = usePosCart();
 
   const categories = useMemo(
     () => [...new Set(items.map((item) => item.category))].sort(),
     [items],
   );
 
+  const activeCategory =
+    posCategory === ALL_CATEGORY || categories.includes(posCategory) ? posCategory : ALL_CATEGORY;
+
   const filteredItems = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+    const needle = posSearchQuery.trim().toLowerCase();
     return items.filter(
       (item) =>
-        (category === ALL_CATEGORY || item.category === category) &&
+        (activeCategory === ALL_CATEGORY || item.category === activeCategory) &&
         (needle === '' ||
           item.name.toLowerCase().includes(needle) ||
           item.category.toLowerCase().includes(needle)),
     );
-  }, [items, category, query]);
+  }, [items, activeCategory, posSearchQuery]);
 
   const quantityByItemId = useMemo(() => {
     const map = new Map<string, number>();
@@ -56,57 +69,16 @@ export function PosPage() {
     return map;
   }, [lines]);
 
-  const totals = useMemo(() => calculateOrderTotals(lines, taxRateBps), [lines, taxRateBps]);
-
-  const handleSelectProduct = useCallback((item: InventoryItem): void => {
-    setLastReceipt(null);
-    setLines((current) => addProductToLines(current, item));
-  }, []);
-
-  const handleStepQuantity = useCallback((itemId: string, delta: -1 | 1): void => {
-    setLines((current) => stepLineQuantity(current, itemId, delta));
-  }, []);
-
-  const handleClear = useCallback((): void => {
-    setLines([]);
-    setSplitBreakdown(null);
-    if (payment === 'split') setPayment('cash');
-  }, [payment]);
-
-  const handleSelectSinglePayment = useCallback((method: SinglePaymentMethod): void => {
-    setPayment(method);
-    setSplitBreakdown(null);
-  }, []);
-
-  const handleConfirmSplit = useCallback((breakdown: SplitPaymentBreakdown): void => {
-    setSplitBreakdown(breakdown);
-    setPayment('split');
-  }, []);
+  const handleSelectProduct = useCallback(
+    (item: InventoryItem): void => {
+      selectProduct(item);
+    },
+    [selectProduct],
+  );
 
   const handleCharge = useCallback((): void => {
-    if (lines.length === 0 || activeShift === null) return;
-    const chargedTotals = calculateOrderTotals(lines, taxRateBps);
-    const sale = recordSale({
-      payment,
-      totalCents: chargedTotals.totalCents,
-      itemCount: chargedTotals.itemCount,
-      lines: lines.map((line) => ({
-        itemId: line.itemId,
-        name: line.name,
-        quantity: line.quantity,
-        unitPriceCents: line.unitPriceCents,
-      })),
-      ...(payment === 'split' && splitBreakdown !== null ? { splitBreakdown } : {}),
-    });
-    setLines([]);
-    setSplitBreakdown(null);
-    if (payment === 'split') setPayment('cash');
-    setLastReceipt({
-      orderNumber: sale.orderNumber,
-      totalCents: sale.totalCents,
-      payment,
-    });
-  }, [lines, activeShift, taxRateBps, recordSale, payment, splitBreakdown]);
+    chargeOrder();
+  }, [chargeOrder]);
 
   const handleSearchKeyDown = (event: { readonly key: string; readonly preventDefault: () => void }): void => {
     if (event.key !== 'Enter') return;
@@ -114,7 +86,7 @@ export function PosPage() {
     if (filteredItems.length === 1 && firstAvailable !== undefined) {
       event.preventDefault();
       handleSelectProduct(firstAvailable);
-      setQuery('');
+      setPosSearchQuery('');
     }
   };
 
@@ -128,8 +100,8 @@ export function PosPage() {
             type="search"
             placeholder="Scan barcode or search products…"
             leadingIcon={BarcodeIcon}
-            value={query}
-            onChange={setQuery}
+            value={posSearchQuery}
+            onChange={setPosSearchQuery}
             onKeyDown={handleSearchKeyDown}
             fieldClassName={SEARCH_FIELD_CLASS}
           />
@@ -138,12 +110,12 @@ export function PosPage() {
             aria-label="Product categories"
             selectionMode="single"
             disallowEmptySelection
-            selectedKeys={[category]}
+            selectedKeys={[activeCategory]}
             onSelectionChange={(keys) => {
               if (keys === 'all') return;
               for (const key of keys) {
                 if (typeof key === 'string') {
-                  setCategory(key);
+                  setPosCategory(key);
                   break;
                 }
               }
@@ -190,12 +162,20 @@ export function PosPage() {
         payment={payment}
         splitBreakdown={splitBreakdown}
         lastReceipt={lastReceipt}
-        onSelectSinglePayment={handleSelectSinglePayment}
+        isPrintingReceipt={isPrintingReceipt}
+        onSelectSinglePayment={selectSinglePayment}
         onOpenSplitModal={() => {
           setSplitModalOpen(true);
         }}
-        onStepQuantity={handleStepQuantity}
-        onClear={handleClear}
+        onOpenReceiptModal={() => {
+          setReceiptModalOpen(true);
+        }}
+        onPrintReceipt={() => {
+          void printLastReceipt();
+        }}
+        onStartNewSale={startNewSale}
+        onStepQuantity={stepQuantity}
+        onClear={clearCart}
         onCharge={handleCharge}
       />
 
@@ -206,7 +186,21 @@ export function PosPage() {
         onClose={() => {
           setSplitModalOpen(false);
         }}
-        onConfirm={handleConfirmSplit}
+        onConfirm={confirmSplit}
+      />
+
+      <SaleSuccessModal
+        isOpen={receiptModalOpen}
+        receipt={lastReceipt}
+        isPrinting={isPrintingReceipt}
+        printError={printError}
+        onClose={() => {
+          setReceiptModalOpen(false);
+        }}
+        onPrint={() => {
+          void printLastReceipt();
+        }}
+        onNextSale={startNewSale}
       />
     </div>
   );

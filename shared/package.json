@@ -4,11 +4,15 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./aiAgent": "./src/aiAgent.ts",
+    "./chat": "./src/chat.ts",
     "./ipc": "./src/ipc.ts",
     "./ipcChannels": "./src/ipcChannels.ts",
     "./money": "./src/money.ts",
     "./onboarding": "./src/onboarding.ts",
-    "./result": "./src/result.ts"
+    "./receipt": "./src/receipt.ts",
+    "./result": "./src/result.ts",
+    "./voiceAgent": "./src/voiceAgent.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

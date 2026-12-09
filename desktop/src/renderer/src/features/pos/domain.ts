@@ -33,9 +33,14 @@ export function calculateOrderTotals(lines: readonly OrderLine[], taxRateBps = T
   };
 }
 
-/** Adds 1 unit of `item` to `lines`, capped at `item.quantity`. */
-export function addProductToLines(lines: readonly OrderLine[], item: InventoryItem): readonly OrderLine[] {
-  if (item.quantity <= 0) return lines;
+/** Adds `quantity` units of `item` to `lines`, capped at `item.quantity`. */
+export function addProductQuantityToLines(
+  lines: readonly OrderLine[],
+  item: InventoryItem,
+  quantity: number,
+): readonly OrderLine[] {
+  const safeQty = Math.trunc(quantity);
+  if (item.quantity <= 0 || safeQty <= 0) return lines;
   const existing = lines.find((line) => line.itemId === item.id);
   if (existing === undefined) {
     return [
@@ -44,14 +49,48 @@ export function addProductToLines(lines: readonly OrderLine[], item: InventoryIt
         itemId: item.id,
         name: item.name,
         unitPriceCents: item.priceCents,
-        quantity: 1,
+        quantity: Math.min(item.quantity, safeQty),
         maxStock: item.quantity,
       },
     ];
   }
-  if (existing.quantity >= item.quantity) return lines;
+  const nextQty = Math.min(item.quantity, existing.quantity + safeQty);
   return lines.map((line) =>
-    line.itemId === item.id ? { ...line, quantity: line.quantity + 1, maxStock: item.quantity } : line,
+    line.itemId === item.id ? { ...line, quantity: nextQty, maxStock: item.quantity } : line,
+  );
+}
+
+/** Adds 1 unit of `item` to `lines`, capped at `item.quantity`. */
+export function addProductToLines(lines: readonly OrderLine[], item: InventoryItem): readonly OrderLine[] {
+  return addProductQuantityToLines(lines, item, 1);
+}
+
+/** Sets exact quantity for `item` in `lines` (0 removes the line), capped at `item.quantity`. */
+export function setProductQuantityInLines(
+  lines: readonly OrderLine[],
+  item: InventoryItem,
+  quantity: number,
+): readonly OrderLine[] {
+  const safeQty = Math.trunc(quantity);
+  if (safeQty <= 0 || item.quantity <= 0) {
+    return lines.filter((line) => line.itemId !== item.id);
+  }
+  const capped = Math.min(item.quantity, safeQty);
+  const existing = lines.find((line) => line.itemId === item.id);
+  if (existing === undefined) {
+    return [
+      ...lines,
+      {
+        itemId: item.id,
+        name: item.name,
+        unitPriceCents: item.priceCents,
+        quantity: capped,
+        maxStock: item.quantity,
+      },
+    ];
+  }
+  return lines.map((line) =>
+    line.itemId === item.id ? { ...line, quantity: capped, maxStock: item.quantity } : line,
   );
 }
 

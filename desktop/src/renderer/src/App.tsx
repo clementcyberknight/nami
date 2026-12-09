@@ -36,7 +36,7 @@ export function App() {
   }
 
   if (onboarding.state.status === 'ready') {
-    return <AppShell />;
+    return <AppShell profile={onboarding.state.profile} />;
   }
 
   return <OnboardingFlow saveError={onboarding.saveError} onSubmit={onboarding.submitProfile} />;

@@ -98,6 +98,13 @@ export function sumMinor(values: readonly number[]): number {
   return toSafeNumber(acc, 'sumMinor');
 }
 
+/** Exact subtraction `leftMinor - rightMinor` in integer minor units. */
+export function subtractMinor(leftMinor: number, rightMinor: number): number {
+  assertSafeMinorUnits(leftMinor, 'leftMinor');
+  assertSafeMinorUnits(rightMinor, 'rightMinor');
+  return toSafeNumber(BigInt(leftMinor) - BigInt(rightMinor), 'subtractMinor');
+}
+
 /** Exact line total: `unitPriceMinor * quantity` without float drift. */
 export function multiplyMinor(unitPriceMinor: number, quantity: number): number {
   assertSafeMinorUnits(unitPriceMinor, 'unitPriceMinor');

@@ -273,6 +273,70 @@ export const SidebarToggleIcon = outline(
   </>,
 );
 
+export const MicIcon = outline(
+  <>
+    <rect x="7.25" y="2.75" width="5.5" height="8.75" rx="2.75" />
+    <path d="M4.75 9.25A5.25 5.25 0 0 0 15.25 9.25" />
+    <path d="M10 14.5V17.25M7.25 17.25H12.75" />
+  </>,
+);
+
+export const MicOffIcon = outline(
+  <>
+    <rect x="7.25" y="2.75" width="5.5" height="8.75" rx="2.75" />
+    <path d="M4.75 9.25A5.25 5.25 0 0 0 15.25 9.25" />
+    <path d="M10 14.5V17.25M7.25 17.25H12.75" />
+    <path d="M3.5 3.5L16.5 16.5" />
+  </>,
+);
+
+export const SendIcon = outline(
+  <>
+    <path d="M10 15.75V4.25" strokeWidth="1.8" />
+    <path d="M5.5 8.75L10 4.25L14.5 8.75" strokeWidth="1.8" />
+  </>,
+);
+
+export const StopIcon = outline(
+  <rect x="5.75" y="5.75" width="8.5" height="8.5" rx="1.75" fill="currentColor" stroke="none" />,
+);
+
+export const SparkleIcon = outline(
+  <>
+    <path d="M10 2.75L11.6 7.4L16.25 9L11.6 10.6L10 15.25L8.4 10.6L3.75 9L8.4 7.4L10 2.75Z" />
+    <path d="M15.5 14V16.5M14.25 15.25H16.75" />
+  </>,
+);
+
+export const TrashIcon = outline(
+  <>
+    <path d="M4.5 5.75H15.5" />
+    <path d="M7.75 5.75V4.25C7.75 3.7 8.2 3.25 8.75 3.25H11.25C11.8 3.25 12.25 3.7 12.25 4.25V5.75" />
+    <path d="M6 5.75L6.65 15.6C6.7 16.25 7.25 16.75 7.9 16.75H12.1C12.75 16.75 13.3 16.25 13.35 15.6L14 5.75" />
+  </>,
+);
+
+export const PrinterIcon = outline(
+  <>
+    <path d="M6 6.5V3.5H14V6.5" />
+    <path d="M5.75 13.5H4.25C3.56 13.5 3 12.94 3 12.25V8C3 7.17 3.67 6.5 4.5 6.5H15.5C16.33 6.5 17 7.17 17 8V12.25C17 12.94 16.44 13.5 15.75 13.5H14.25" />
+    <rect x="6" y="11.25" width="8" height="5.5" rx="1" />
+    <circle cx="14.25" cy="8.85" r="0.7" fill="currentColor" stroke="none" />
+  </>,
+);
+
+export const ChevronRightIcon = outline(<path d="M7.75 5.25L12.5 10L7.75 14.75" strokeWidth="1.7" />);
+
+export const ChevronDownIcon = outline(<path d="M5.25 7.75L10 12.5L14.75 7.75" strokeWidth="1.7" />);
+
+export const ChartIcon = outline(
+  <>
+    <rect x="3.5" y="10" width="3" height="6.5" rx="0.8" />
+    <rect x="8.5" y="6.25" width="3" height="10.25" rx="0.8" />
+    <rect x="13.5" y="3.5" width="3" height="13" rx="0.8" />
+  </>,
+);
+
 export function ResetIcon({ className, ...props }: IconProps) {
   return (
     <svg

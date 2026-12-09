@@ -1,3 +1,4 @@
+import type { ThermalReceiptPayload } from '@pos/shared/receipt';
 import type { SinglePaymentMethod, SplitPaymentBreakdown } from '@/features/sales/types';
 
 export const SINGLE_PAYMENT_METHODS: readonly SinglePaymentMethod[] = [
@@ -27,8 +28,4 @@ export interface OrderTotals {
   readonly totalCents: number;
 }
 
-export interface CompletedOrderReceipt {
-  readonly orderNumber: string;
-  readonly totalCents: number;
-  readonly payment: PosPaymentMethod;
-}
+export type CompletedOrderReceipt = ThermalReceiptPayload;

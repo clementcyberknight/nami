@@ -11,6 +11,7 @@ import {
   CheckIcon,
   MinusIcon,
   PlusIcon,
+  PrinterIcon,
   SplitIcon,
   TransferIcon,
   WalletIcon,
@@ -52,8 +53,12 @@ interface OrderPanelProps {
   readonly payment: PosPaymentMethod;
   readonly splitBreakdown: SplitPaymentBreakdown | null;
   readonly lastReceipt: CompletedOrderReceipt | null;
+  readonly isPrintingReceipt: boolean;
   readonly onSelectSinglePayment: (method: SinglePaymentMethod) => void;
   readonly onOpenSplitModal: () => void;
+  readonly onOpenReceiptModal: () => void;
+  readonly onPrintReceipt: () => void;
+  readonly onStartNewSale: () => void;
   readonly onStepQuantity: (itemId: string, delta: -1 | 1) => void;
   readonly onClear: () => void;
   readonly onCharge: () => void;
@@ -78,8 +83,12 @@ export function OrderPanel({
   payment,
   splitBreakdown,
   lastReceipt,
+  isPrintingReceipt,
   onSelectSinglePayment,
   onOpenSplitModal,
+  onOpenReceiptModal,
+  onPrintReceipt,
+  onStartNewSale,
   onStepQuantity,
   onClear,
   onCharge,
@@ -112,18 +121,54 @@ export function OrderPanel({
         )}
       </header>
 
-      {/* Recent charge receipt banner */}
+      {/* Recent charge receipt card with Print / View / Next Sale actions */}
       {lastReceipt !== null && isEmpty && (
         <div
           role="status"
-          className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-xl border border-separator-border bg-background-secondary-default px-3 py-2"
+          className="mx-4 mt-3 flex flex-col gap-2.5 rounded-2xl border border-separator-border bg-background-secondary-default p-3"
         >
-          <span className="text-caption-1-medium text-text-primary tabular-nums">
-            Order {lastReceipt.orderNumber} paid ({ALL_PAYMENT_LABELS[lastReceipt.payment]})
-          </span>
-          <span className="text-caption-1-semibold text-text-primary tabular-nums">
-            {formatMoney(lastReceipt.totalCents)}
-          </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-col">
+              <span className="text-caption-1-semibold text-text-primary tabular-nums">
+                Sale {lastReceipt.orderNumber} completed
+              </span>
+              <span className="text-caption-2-regular text-text-secondary">
+                Paid via {ALL_PAYMENT_LABELS[lastReceipt.payment]}
+              </span>
+            </div>
+            <span className="text-body-2-semibold text-text-primary tabular-nums">
+              {formatMoney(lastReceipt.totalCents)}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="secondary"
+              size="xs"
+              leadingIcon={PrinterIcon}
+              disabled={isPrintingReceipt}
+              onClick={onPrintReceipt}
+              className="flex-1 justify-center"
+            >
+              {isPrintingReceipt ? 'Printing…' : 'Print'}
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={onOpenReceiptModal}
+              className="flex-1 justify-center"
+            >
+              Receipt
+            </Button>
+            <Button
+              variant="primary"
+              size="xs"
+              leadingIcon={PlusIcon}
+              onClick={onStartNewSale}
+              className="flex-1 justify-center"
+            >
+              Next Sale
+            </Button>
+          </div>
         </div>
       )}
 

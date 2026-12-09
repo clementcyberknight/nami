@@ -15,6 +15,7 @@ export default tseslint.config(
       'release/**',
       'node_modules/**',
       'eslint.config.mjs',
+      'src/renderer/public/**',
       'src/renderer/src/components/**',
       'src/renderer/src/utils/**',
       'src/renderer/src/hooks/**',
@@ -57,6 +58,18 @@ export default tseslint.config(
     files: ['src/main/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', { paths: dataAndAi, patterns: ['**/core/**', '**/renderer/**'] }],
+    },
+  },
+  {
+    files: ['src/core/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['electron', 'react', 'react-dom'],
+          patterns: ['**/main/**', '**/renderer/**', '**/preload/**'],
+        },
+      ],
     },
   },
   {

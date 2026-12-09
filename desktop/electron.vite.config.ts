@@ -8,6 +8,12 @@ export default defineConfig({
     build: {
       // Workspace TS source must be bundled, not required at runtime.
       externalizeDeps: { exclude: ['@pos/shared', 'zod'] },
+      rolldownOptions: {
+        input: {
+          index: resolve('src/main/index.ts'),
+          core: resolve('src/core/index.ts'),
+        },
+      },
     },
   },
   preload: {

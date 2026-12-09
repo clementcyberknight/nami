@@ -13,6 +13,9 @@ data/*.sqlite-shm
 
 # Env & logs
 .env
+.env.local
+.env.*.local
+!.env.example
 *.log
 
 # OS / editor
