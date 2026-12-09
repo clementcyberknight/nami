@@ -1,0 +1,17 @@
+{
+  "name": "intuition",
+  "private": true,
+  "description": "100% local, VAD-controlled voice POS & shift co-pilot for small restaurants",
+  "workspaces": [
+    "shared",
+    "desktop"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w desktop",
+    "build": "npm run build -w desktop",
+    "start": "npm run start -w desktop",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  }
+}

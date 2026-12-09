@@ -1,0 +1,22 @@
+# Dependencies & build output
+node_modules/
+out/
+dist/
+release/
+
+# Local data: keep memory.rl tracked, ignore transient artifacts
+data/*.lock
+data/*.wal
+data/*.sqlite
+data/*.sqlite-wal
+data/*.sqlite-shm
+
+# Env & logs
+.env
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json

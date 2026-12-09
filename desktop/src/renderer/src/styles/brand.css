@@ -1,0 +1,161 @@
+/* ---------------------------------------------------------------------------
+ * Intuition POS brand overrides — #0052FF blue + white, Onest + Rubik only
+ * --------------------------------------------------------------------------- */
+
+@font-face {
+  font-family: 'Onest';
+  src: url('../assets/fonts/onest/Onest-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Onest';
+  src: url('../assets/fonts/onest/Onest-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Onest';
+  src: url('../assets/fonts/onest/Onest-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Onest';
+  src: url('../assets/fonts/onest/Onest-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Rubik';
+  src: url('../assets/fonts/rubik/Rubik-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Rubik';
+  src: url('../assets/fonts/rubik/Rubik-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Rubik';
+  src: url('../assets/fonts/rubik/Rubik-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Rubik';
+  src: url('../assets/fonts/rubik/Rubik-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  /* Black accent: primary buttons, focus rings, checkbox and radio selection. */
+  --color-accent-50:  #f5f5f5;
+  --color-accent-100: #ebebeb;
+  --color-accent-200: #d6d6d6;
+  --color-accent-300: #b3b3b3;
+  --color-accent-400: #333333;
+  --color-accent-500: #111111;
+  --color-accent-600: #000000;
+  --color-accent-700: #000000;
+  --color-accent-800: #000000;
+  --color-accent-900: #000000;
+  --color-accent-950: #000000;
+
+  --font-display: 'Onest', 'Rubik', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Rubik', 'Onest', ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  --font-inter: 'Rubik';
+  /* Dashboard charts draw the current period in the brand blue. */
+  --color-chart-9-active: #0052ff;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-display);
+}
+
+@keyframes orb-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes orb-think {
+  from {
+    transform: translateX(-12%);
+  }
+  to {
+    transform: translateX(12%);
+  }
+}
+
+.orb-blink {
+  animation: orb-blink 5s infinite;
+}
+
+.orb-think {
+  animation: orb-think 1.8s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb-blink,
+  .orb-think {
+    animation: none;
+  }
+}
+
+@keyframes onboarding-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.onboarding-stagger {
+  animation: onboarding-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-stagger {
+    animation: none;
+  }
+}
