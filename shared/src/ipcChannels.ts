@@ -12,6 +12,7 @@ export const IPC_CHANNELS = {
   agentSaveSettings: 'agent:saveSettings',
   agentRunChat: 'agent:runChat',
   agentCancelChat: 'agent:cancelChat',
+  memoryExecute: 'memory:execute',
   voiceGetSettings: 'voice:getSettings',
   voiceSaveSettings: 'voice:saveSettings',
   voiceStartSession: 'voice:startSession',

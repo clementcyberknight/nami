@@ -1,5 +1,7 @@
 import type { AgentAppSnapshot } from '@pos/shared/aiAgent';
+import type { MemoryTopic } from '@pos/shared/memory';
 import { minorToDecimalString, sumMinor } from '@pos/shared/money';
+import type { RelateMemoryClient } from '../memory/relateClient';
 import { createPersonalAgentTools, type CoreToolHooks } from './tools';
 
 function usd(cents: number): string {
@@ -46,17 +48,222 @@ async function invokeTool<TInput, TOutput>(
  * (`createPersonalAgentTools`), emitting `tool_step` and `ui_action` events and producing
  * clean Markdown + `chart` JSON blocks when no external LLM runtime is active.
  */
+function inferMemoryTopic(lower: string): MemoryTopic {
+  if (/\b(?:supplier|vendor|delivery|invoice|farm|roaster)\b/.test(lower)) return 'Suppliers';
+  if (/\b(?:guest|vip|allergy|allergic|table|booth|customer)\b/.test(lower)) return 'VIP';
+  if (/\b(?:kitchen|prep|grill|cooler|oven|espresso|gasket|recipe)\b/.test(lower)) return 'Kitchen';
+  if (/\b(?:prefer|owner|report|briefing|style)\b/.test(lower)) return 'OwnerPreferences';
+  if (/\b(?:stock|reorder|par|expiry)\b/.test(lower)) return 'Inventory';
+  if (/\b(?:comp|policy|front|floor|cashier|receipt)\b/.test(lower)) return 'FrontOfHouse';
+  return 'BusinessProfile';
+}
+
+function deriveFactSlot(topic: MemoryTopic, factText: string): string {
+  const words = factText
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length > 2 && !['the', 'that', 'our', 'for', 'and', 'with', 'are'].includes(w))
+    .slice(0, 4);
+  const slug = words.length > 0 ? words.join('-') : 'general';
+  return `${topic.toLowerCase()}/${slug}`;
+}
+
 export async function runInstantAgentFallback(
   prompt: string,
   snapshot: AgentAppSnapshot,
   hooks: CoreToolHooks,
+  history: readonly { readonly role: 'user' | 'assistant'; readonly content: string }[] = [],
+  relateMemory?: RelateMemoryClient,
 ): Promise<string> {
   const text = prompt.trim();
   const lower = text.toLowerCase();
-  const tools = createPersonalAgentTools(snapshot, hooks);
-  const wantsChart = /\b(?:chart|graph|plot|visuali[sz]e|pie|bar\s+chart|line\s+chart)\b/.test(
-    lower,
-  );
+  const tools = createPersonalAgentTools(snapshot, hooks, relateMemory);
+
+  // Follow-up confirmation for destructive product deletion
+  const lastAssistant = [...history].reverse().find((turn) => turn.role === 'assistant')?.content;
+  const pendingDeleteMatch =
+    lastAssistant !== undefined
+      ? /Confirm deletion of \*\*([^*]+)\*\*/.exec(lastAssistant)?.[1]
+      : undefined;
+  if (
+    pendingDeleteMatch !== undefined &&
+    /^(?:yes|yeah|yep|confirm|confirmed|delete it|do it|proceed|sure|ok|okay)\b/i.test(text)
+  ) {
+    const delRes = await invokeTool(tools.deleteInventoryProduct, {
+      productQuery: pendingDeleteMatch,
+      confirmed: true,
+    });
+    if (delRes?.ok === true && !delRes.needsConfirmation) {
+      return `Deleted **${delRes.deleted}** from Inventory and removed it from the POS catalog.`;
+    }
+  }
+  if (pendingDeleteMatch !== undefined && /^(?:no|nope|cancel|stop|keep)\b/i.test(text)) {
+    return `Cancelled — **${pendingDeleteMatch}** was kept in Inventory.`;
+  }
+  // 0. Relate by Neo4j Connected Memory Graph (./data/memory.rl)
+  if (relateMemory !== undefined) {
+    // 0a. Save / supersede a business or owner fact ("Remember that ...")
+    const rememberMatch =
+      /^(?:please\s+)?(?:remember|memorize|save\s+to\s+memory|keep\s+in\s+mind)(?:\s+that)?\s*:?\s+(.+)/i.exec(
+        text,
+      );
+    if (rememberMatch?.[1] !== undefined) {
+      const factBody = rememberMatch[1].trim();
+      const topic = inferMemoryTopic(lower);
+      const slot = /\bprimary\b.*\b(?:supplier|beef|chicken|protein)\b/i.test(factBody)
+        ? 'supplier/primary-protein'
+        : /\b(?:briefing|closing\s+report)\b/i.test(factBody)
+          ? 'owner/closing-report-style'
+          : deriveFactSlot(topic, factBody);
+      const saved = await invokeTool(tools.rememberBusinessFact, {
+        slot,
+        text: factBody,
+        topic,
+      });
+      if (saved?.ok === true) {
+        const supersededNote =
+          saved.supersededText !== null
+            ? `\n- **Superseded prior fact (\`[:SUPERSEDES]\`):** *"${saved.supersededText}"*`
+            : '';
+        return [
+          `Saved to your persistent **Relate** knowledge graph (\`./data/memory.rl\`):`,
+          `- **Fact:** ${saved.text}`,
+          `- **Topic:** \`${saved.topic}\` · **Slot:** \`${saved.slot}\`${supersededNote}`,
+          `- **Graph State:** ${String(saved.graphNodes)} nodes · ${String(saved.graphRelationships)} relationships`,
+        ].join('\n');
+      }
+    }
+
+    // 0b. Log a shift handoff note ("Log shift note: ...")
+    const noteMatch =
+      /^(?:please\s+)?(?:log|record|add)\s+(?:a\s+)?(?:shift\s+|handoff\s+)?note\s*:?\s+(.+)/i.exec(
+        text,
+      );
+    if (noteMatch?.[1] !== undefined) {
+      const noteText = noteMatch[1].trim();
+      const topic = inferMemoryTopic(lower);
+      const severity: 'urgent' | 'warning' | 'info' = /\b(?:urgent|broken|leak|critical)\b/i.test(
+        noteText,
+      )
+        ? 'urgent'
+        : /\b(?:short|late|issue|warn|hot|drop)\b/i.test(noteText)
+          ? 'warning'
+          : 'info';
+      const logged = await invokeTool(tools.logShiftNote, {
+        text: noteText,
+        topic,
+        severity,
+      });
+      if (logged?.ok === true) {
+        return `Logged shift note into **Relate** (\`./data/memory.rl\` → \`(:Staff)-[:LOGGED]->(:Note)-[:ABOUT]->(:Topic {name: '${topic}'})\`):\n- "${noteText}"`;
+      }
+    }
+
+    // 0c. Create or complete a shift reminder ("Remind me to ...", "Complete reminder ...")
+    const completeRemMatch =
+      /^(?:please\s+)?(?:complete|finish|check\s+off|done\s+with)\s+reminder\s*:?\s+(.+)/i.exec(
+        text,
+      );
+    if (completeRemMatch?.[1] !== undefined) {
+      const res = await invokeTool(tools.manageMemoryReminders, {
+        action: 'complete',
+        textOrQuery: completeRemMatch[1].trim(),
+      });
+      return res?.summary ?? 'Checked Relate reminders.';
+    }
+
+    const createRemMatch =
+      /^(?:please\s+)?remind\s+(?:me|us|staff|kitchen)\s+(?:(tomorrow[^,]*?|tonight[^,]*?|at\s+[\d:apm\s]+|in\s+\d+\s+\w+)\s+)?to\s+(.+)/i.exec(
+        text,
+      );
+    if (createRemMatch?.[2] !== undefined) {
+      const dueText = createRemMatch[1]?.trim() ?? 'Next shift';
+      const remText = createRemMatch[2].trim();
+      const topic = inferMemoryTopic(lower);
+      const res = await invokeTool(tools.manageMemoryReminders, {
+        action: 'create',
+        textOrQuery: remText,
+        topic,
+        dueText,
+        priority: /\b(?:urgent|asap|high)\b/i.test(lower) ? 'high' : 'medium',
+      });
+      return res?.summary ?? `Created reminder "${remText}" in Relate.`;
+    }
+
+    // 0d. Save guest allergy / preference ("Save guest <Name>: ...")
+    const guestSaveMatch =
+      /^(?:save|add|update)\s+guest\s+([a-z][a-z\s'-]+?)\s*[:,-]\s*(.+)/i.exec(text);
+    if (guestSaveMatch?.[1] !== undefined && guestSaveMatch[2] !== undefined) {
+      const gName = guestSaveMatch[1].trim();
+      const details = guestSaveMatch[2].trim();
+      const isAllergy = /\ballerg|intoleran|celiac|gluten|peanut|shellfish|dairy\b/i.test(details);
+      const res = await invokeTool(tools.upsertGuestMemory, {
+        name: gName,
+        ...(isAllergy ? { allergies: details } : { preferences: details }),
+        vipTier: /\bvip\b/i.test(details) ? 'vip' : 'regular',
+      });
+      return res?.summary ?? `Updated guest ${gName} in Relate.`;
+    }
+
+    // 0e. Connected Shift Briefing & Relate Memory Recall
+    const isFullBriefing =
+      /\b(?:shift\s+briefing|handoff\s+briefing|connected\s+memory|what\s+do\s+you\s+remember|memory\s+graph|relate\s+graph|business\s+memory)\b/i.test(
+        lower,
+      );
+    const entityRecallMatch =
+      /\b(?:who\s+is|guest\s+memory\s+for|allergies?\s+for|preferences?\s+for|what\s+about|supplier\s+info\s+for|tell\s+me\s+about)\s+([a-z][a-z0-9\s'-]+?)[?.!]*$/i.exec(
+        text,
+      );
+    if (isFullBriefing || entityRecallMatch?.[1] !== undefined) {
+      const searchQ = isFullBriefing ? undefined : entityRecallMatch?.[1]?.trim();
+      const mem = await invokeTool(tools.recallConnectedMemory, {
+        ...(searchQ !== undefined ? { query: searchQ } : {}),
+      });
+      if (mem?.ok === true) {
+        const factBullets = mem.facts
+          .slice(0, 6)
+          .map(
+            (f) =>
+              `- **[${f.topic}]** ${f.text}${f.supersededText !== null ? ` *(superseded: "${f.supersededText}")*` : ''}`,
+          )
+          .join('\n');
+        const remBullets = mem.openReminders
+          .slice(0, 5)
+          .map(
+            (r) =>
+              `- **[${r.priority.toUpperCase()} · ${r.dueText}]** ${r.text}${r.triggeredByNote !== null ? ` *(triggered by note: "${r.triggeredByNote}")*` : ''}`,
+          )
+          .join('\n');
+        const guestBullets = mem.guests
+          .slice(0, 4)
+          .map(
+            (g) =>
+              `- **${g.name}** (\`${g.vipTier}\`) — **Allergies:** ${g.allergies} · **Preferences:** ${g.preferences}${g.recoveryContext !== '' ? ` · *Recovery:* ${g.recoveryContext}` : ''}`,
+          )
+          .join('\n');
+        const supBullets = mem.suppliers
+          .slice(0, 4)
+          .map((s) => `- **${s.name}** (${s.category}) — ${s.schedule} · ${s.notes}`)
+          .join('\n');
+
+        return [
+          `### Connected Memory Briefing (\`./data/memory.rl\` — ${String(mem.stats.nodeCount)} nodes, ${String(mem.stats.relationshipCount)} relationships)`,
+          factBullets !== '' ? `**Remembered Business & Owner Context**\n${factBullets}` : '',
+          remBullets !== '' ? `**Open Shift Reminders & Causal Triggers**\n${remBullets}` : '',
+          guestBullets !== '' ? `**VIP & Regular Guest Memory**\n${guestBullets}` : '',
+          searchQ !== undefined && supBullets !== '' ? `**Connected Suppliers**\n${supBullets}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n');
+      }
+    }
+  }
+
+  const wantsChart =
+    !/\b(?:memory|relate|knowledge)\s+graph\b/.test(lower) &&
+    /\b(?:chart|graph|plot|visuali[sz]e|pie|bar\s+chart|line\s+chart)\b/.test(lower);
   const chartType: 'pie' | 'line' | 'bar' = /\bpie\b/.test(lower)
     ? 'pie'
     : /\b(?:line|trend)\b/.test(lower)
@@ -223,6 +430,106 @@ export async function runInstantAgentFallback(
     return `Added **${res?.product.name ?? addInv[2].trim()}** (${category}) to Inventory at **${res?.product.price ?? ''}** with **${String(qty)}** units in stock.`;
   }
 
+  // 6b. Reset restock on a product
+  const resetRestockMatch =
+    /\b(?:reset|undo|revert)\s+restocks?(?:\s+(?:for|on|of))?\s+(.+?)[?.!]*$/i.exec(text);
+  if (resetRestockMatch?.[1] !== undefined) {
+    const query = resetRestockMatch[1].trim();
+    const res = await invokeTool(tools.resetProductRestock, { productQuery: query });
+    if (res?.ok === true) {
+      return `Reset restock on **${res.product}** (-**${String(res.revertedQuantity)} ${res.unit}**). Stock is now **${String(res.resultingQuantity)} ${res.unit}**.`;
+    }
+    return res !== undefined ? res.message : `Could not reset restock for "${query}".`;
+  }
+
+  // 6c. Product & restock history
+  const historyMatch =
+    /\b(?:history|movements?|ledger|restock\s+history)\s+(?:for|of|on)\s+(.+?)[?.!]*$/i.exec(
+      text,
+    ) ??
+    /\b(?:view|show|open|check)\s+(.+?)\s+(?:stock\s+|product\s+|restock\s+)?history[?.!]*$/i.exec(
+      text,
+    );
+  if (historyMatch?.[1] !== undefined) {
+    const query = historyMatch[1].replace(/^(?:product|stock|the)\s+/i, '').trim();
+    const openModal = /\b(?:open|view|show)\b/.test(lower);
+    const hist = await invokeTool(tools.getProductHistory, {
+      productQuery: query,
+      openModal,
+    });
+    if (hist?.ok === true) {
+      const lines = hist.entries
+        .slice(0, 8)
+        .map(
+          (e) =>
+            `- **${e.kind.replace('_', ' ')}:** ${e.quantityDelta >= 0 ? '+' : ''}${String(e.quantityDelta)} ${hist.unit} (${String(e.previousQuantity)} → **${String(e.resultingQuantity)} ${hist.unit}**) — ${e.note}`,
+        )
+        .join('\n');
+      return [
+        `### Stock & Restock History — ${hist.product}`,
+        `- **Current Stock:** **${String(hist.currentQuantity)} ${hist.unit}** · **Active Restocked:** +${String(hist.activeRestockedQuantity)} ${hist.unit}`,
+        lines,
+      ].join('\n');
+    }
+    return hist !== undefined ? hist.message : `No product history found for "${query}".`;
+  }
+
+  // 6d. Restock an existing product (e.g. "restock 20 Grilled Chicken Bowls" or "restock Margherita Flatbread by 15")
+  const restockQtyFirst =
+    /\brestock\s+(\d+)\s+(?:units?\s+of\s+|pcs?\s+of\s+)?([a-z0-9][a-z0-9\s'-]+?)[?.!]*$/i.exec(
+      text,
+    );
+  const restockNameFirst =
+    /\brestock\s+([a-z0-9][a-z0-9\s'-]+?)\s+(?:by|with|\+)\s*(\d+)(?:\s+[a-z]+)?[?.!]*$/i.exec(
+      text,
+    );
+  if (
+    (restockQtyFirst?.[1] !== undefined && restockQtyFirst[2] !== undefined) ||
+    (restockNameFirst?.[1] !== undefined && restockNameFirst[2] !== undefined)
+  ) {
+    const qty =
+      restockQtyFirst?.[1] !== undefined
+        ? Number(restockQtyFirst[1])
+        : Number(restockNameFirst?.[2] ?? 0);
+    const prodQuery = (restockQtyFirst?.[2] ?? restockNameFirst?.[1] ?? '').trim();
+    const res = await invokeTool(tools.restockInventoryProduct, {
+      productQuery: prodQuery,
+      quantity: qty,
+    });
+    if (res?.ok === true) {
+      return `Restocked **${res.product}** by **+${String(res.addedQuantity)} ${res.unit}** (${String(res.previousQuantity)} → **${String(res.resultingQuantity)} ${res.unit}**).`;
+    }
+    return res !== undefined ? res.message : `Could not restock "${prodQuery}".`;
+  }
+
+  // 6e. Delete product from Inventory
+  const deleteProdMatch =
+    /\b(?:delete|remove)\s+(?:product\s+|item\s+)?["']?([a-z0-9][a-z0-9\s'-]+?)["']?(?:\s+from\s+(?:the\s+)?inventory)?[?.!]*$/i.exec(
+      text,
+    );
+  if (
+    deleteProdMatch?.[1] !== undefined &&
+    !/\b(?:cart|order|task|chat)\b/i.test(lower) &&
+    (/\binventory\b|\bproduct\b/i.test(lower) ||
+      snapshot.inventory.some((item) =>
+        item.name.toLowerCase().includes(deleteProdMatch[1]?.trim().toLowerCase() ?? ''),
+      ))
+  ) {
+    const query = deleteProdMatch[1].replace(/\s+from\s+(?:the\s+)?inventory$/i, '').trim();
+    const confirmedInline = /\bconfirm(?:ed)?\b/i.test(lower);
+    const res = await invokeTool(tools.deleteInventoryProduct, {
+      productQuery: query,
+      confirmed: confirmedInline,
+    });
+    if (res?.ok === true) {
+      if (!res.needsConfirmation) {
+        return `Deleted **${res.deleted}** from Inventory and removed it from the POS catalog.`;
+      }
+      return `Confirm deletion of **${res.product}** (${String(res.quantity)} ${res.unit} on hand at ${res.price})? Reply **Yes** to permanently remove it from Inventory.`;
+    }
+    return res !== undefined ? res.message : `No product matched "${query}".`;
+  }
+
   // 7. Restock / low stock / expiring inventory queries
   if (/\b(?:restock|low\s+stock|out\s+of\s+stock|expir|spoil|stock|inventory)\b/.test(lower)) {
     const filter: 'out' | 'low' | 'expiring' | 'all' = /\bout\s+of\s+stock\b/.test(lower)
@@ -269,14 +576,16 @@ export async function runInstantAgentFallback(
       .join('\n');
   }
 
-  // 9. Ring up POS order
+  // 9. Ring up POS order (with Context-First Guest Memory check in Relate!)
   const sellMatch =
-    /\b(?:add|sell|ring\s+up)\s+(?:(\d+)\s*(?:x|×)?\s+)?(.+?)(?:\s+(?:on|with|via|by)\s+(cash|card|transfer|store\s+credit))?$/i.exec(
+    /\b(?:add|sell|ring\s+up)\s+(?:(\d+)\s*(?:x|×)?\s+)?(.+?)(?:\s+for\s+([a-z][a-z\s'-]+?))?(?:\s+(?:on|with|via|by)\s+(cash|card|transfer|store\s+credit))?$/i.exec(
       text,
     );
   if (sellMatch?.[2] !== undefined) {
     const qty = sellMatch[1] !== undefined ? Number(sellMatch[1]) : 1;
     const prodQuery = sellMatch[2].replace(/\s+to\s+(?:the\s+)?(?:pos|cart|order)$/i, '').trim();
+    const guestHint = sellMatch[3]?.trim();
+    const paymentHint = sellMatch[4];
     const res = await invokeTool(tools.posManageCart, {
       operation: 'add',
       productQuery: prodQuery,
@@ -284,14 +593,21 @@ export async function runInstantAgentFallback(
     });
     if (res !== undefined && 'added' in res && typeof res.added === 'string') {
       let note = `Added **${String(res.quantity)} × ${res.added}** to the POS cart (Cart total: **${res.cartTotal}**).`;
-      if (sellMatch[3] !== undefined) {
-        const rawMethod = sellMatch[3].toLowerCase().replace(/\s+/g, '_');
+      if (paymentHint !== undefined) {
+        const rawMethod = paymentHint.toLowerCase().replace(/\s+/g, '_');
         const method =
           rawMethod === 'card' || rawMethod === 'transfer' || rawMethod === 'store_credit'
             ? rawMethod
             : 'cash';
         await invokeTool(tools.posConfigurePayment, { mode: 'single', singleMethod: method });
         note += ` Payment set to **${method.replace('_', ' ')}**.`;
+      }
+      if (guestHint !== undefined && guestHint !== '' && relateMemory !== undefined) {
+        const guestMem = await invokeTool(tools.recallConnectedMemory, { query: guestHint });
+        const matchedGuest = guestMem?.ok === true ? guestMem.guests[0] : undefined;
+        if (matchedGuest !== undefined) {
+          note += `\n\n**Relate Guest Alert (${matchedGuest.name}):**\n- **Allergies:** ${matchedGuest.allergies}\n- **Preferences:** ${matchedGuest.preferences}${matchedGuest.recoveryContext !== '' ? `\n- **Service Recovery:** ${matchedGuest.recoveryContext}` : ''}`;
+        }
       }
       return note;
     }
@@ -346,10 +662,10 @@ export async function runInstantAgentFallback(
   }
 
   return [
-    `I'm **Maya AI**, your personal operations agent for **${snapshot.businessName}**. Try asking me:`,
+    `I'm **Maya**, your personal operations co-pilot for **${snapshot.businessName}**. Try asking me:`,
     `- *"What are today's store sales?"*`,
     `- *"Show a chart of sales by category"* or *"Show a pie chart of sales by payment method"*`,
-    `- *"Which products need restocking?"*`,
+    `- *"Restock 20 Grilled Chicken Bowls"*, *"Show history of Grilled Chicken Bowl"*, or *"Reset restock on Grilled Chicken Bowl"*`,
     `- *"Sell 2 Grilled Chicken Bowls on card"* or *"Print the receipt"*`,
     `- *"Cash drawer & shift summary"*`,
   ].join('\n');

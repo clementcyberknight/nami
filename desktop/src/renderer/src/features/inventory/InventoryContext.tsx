@@ -1,6 +1,12 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { getSampleInventory } from './sampleData';
-import type { InventoryItem, NewInventoryItem } from './types';
+import type {
+  InventoryHistoryEntry,
+  InventoryItem,
+  NewInventoryItem,
+  ResetRestockResult,
+  RestockItemInput,
+} from './types';
 
 export interface StockAdjustment {
   readonly itemId: string;
@@ -9,51 +15,312 @@ export interface StockAdjustment {
 
 export interface InventoryContextValue {
   readonly items: readonly InventoryItem[];
+  readonly history: readonly InventoryHistoryEntry[];
+  readonly historyModalItemId: string | null;
+  readonly setHistoryModalItemId: (itemId: string | null) => void;
+  readonly getItemHistory: (itemId: string) => readonly InventoryHistoryEntry[];
   readonly addItem: (item: NewInventoryItem) => void;
+  readonly restockItem: (input: RestockItemInput) => boolean;
+  readonly resetRestock: (itemId: string, entryId?: string) => ResetRestockResult;
+  readonly deleteItem: (itemId: string) => boolean;
   readonly deductStock: (deductions: readonly StockAdjustment[]) => void;
   readonly restoreStock: (additions: readonly StockAdjustment[]) => void;
 }
 
 const InventoryContext = createContext<InventoryContextValue | null>(null);
 
+function seedInitialHistory(
+  seededItems: readonly InventoryItem[],
+  now: Date,
+): readonly InventoryHistoryEntry[] {
+  const createdIso = new Date(now.getTime() - 2 * 3_600_000).toISOString();
+  return seededItems.map((item) => ({
+    id: `hist-init-${item.id}`,
+    itemId: item.id,
+    kind: 'initial',
+    quantityDelta: item.quantity,
+    previousQuantity: 0,
+    resultingQuantity: item.quantity,
+    note: 'Opening inventory count',
+    createdAt: createdIso,
+    resettable: false,
+  }));
+}
+
 export function InventoryProvider({ children }: { readonly children: ReactNode }) {
-  const [items, setItems] = useState<readonly InventoryItem[]>(() => getSampleInventory(new Date()));
+  const [initialSeed] = useState(() => {
+    const now = new Date();
+    const seededItems = getSampleInventory(now);
+    return {
+      items: seededItems,
+      history: seedInitialHistory(seededItems, now),
+    };
+  });
+
+  const [items, setItems] = useState<readonly InventoryItem[]>(initialSeed.items);
+  const [history, setHistory] = useState<readonly InventoryHistoryEntry[]>(initialSeed.history);
+  const [historyModalItemId, setHistoryModalItemId] = useState<string | null>(null);
+
+  const getItemHistory = useCallback(
+    (itemId: string): readonly InventoryHistoryEntry[] =>
+      history.filter((entry) => entry.itemId === itemId),
+    [history],
+  );
 
   const addItem = useCallback((item: NewInventoryItem): void => {
-    setItems((current) => [{ ...item, id: crypto.randomUUID() }, ...current]);
+    const id = crypto.randomUUID();
+    const nowIso = new Date().toISOString();
+    const created: InventoryItem = { ...item, id };
+    const entry: InventoryHistoryEntry = {
+      id: crypto.randomUUID(),
+      itemId: id,
+      kind: 'initial',
+      quantityDelta: item.quantity,
+      previousQuantity: 0,
+      resultingQuantity: item.quantity,
+      note: 'Product created',
+      createdAt: nowIso,
+      resettable: false,
+    };
+    setItems((current) => [created, ...current]);
+    setHistory((current) => [entry, ...current]);
   }, []);
 
-  const deductStock = useCallback((deductions: readonly StockAdjustment[]): void => {
-    const byId = new Map<string, number>();
-    for (const entry of deductions) {
-      byId.set(entry.itemId, (byId.get(entry.itemId) ?? 0) + entry.quantity);
-    }
-    setItems((current) =>
-      current.map((item) => {
+  const restockItem = useCallback(
+    (input: RestockItemInput): boolean => {
+      const qty = Math.trunc(input.quantity);
+      if (!Number.isFinite(qty) || qty <= 0) return false;
+      const target = items.find((item) => item.id === input.itemId);
+      if (target === undefined) return false;
+
+      const previousQuantity = target.quantity;
+      const resultingQuantity = previousQuantity + qty;
+      const nextExpiresOn =
+        input.expiresOn !== undefined ? input.expiresOn : target.expiresOn;
+      const cleanNote = input.note?.trim() ?? '';
+
+      const entry: InventoryHistoryEntry = {
+        id: crypto.randomUUID(),
+        itemId: target.id,
+        kind: 'restock',
+        quantityDelta: qty,
+        previousQuantity,
+        resultingQuantity,
+        note: cleanNote !== '' ? cleanNote : 'Stock replenishment',
+        createdAt: new Date().toISOString(),
+        resettable: true,
+      };
+
+      setItems((current) =>
+        current.map((item) =>
+          item.id === target.id
+            ? { ...item, quantity: resultingQuantity, expiresOn: nextExpiresOn }
+            : item,
+        ),
+      );
+      setHistory((current) => [entry, ...current]);
+      return true;
+    },
+    [items],
+  );
+
+  const resetRestock = useCallback(
+    (itemId: string, entryId?: string): ResetRestockResult => {
+      const target = items.find((item) => item.id === itemId);
+      if (target === undefined) {
+        return {
+          ok: false,
+          revertedQuantity: 0,
+          resultingQuantity: 0,
+          reason: 'Product was not found in Inventory.',
+        };
+      }
+
+      const matchingEntries = history.filter(
+        (entry) =>
+          entry.itemId === itemId &&
+          entry.kind === 'restock' &&
+          entry.resettable &&
+          (entryId === undefined || entry.id === entryId),
+      );
+
+      if (matchingEntries.length === 0) {
+        return {
+          ok: false,
+          revertedQuantity: 0,
+          resultingQuantity: target.quantity,
+          reason: `No active restock entries to reset for ${target.name}.`,
+        };
+      }
+
+      const totalToRevert = matchingEntries.reduce(
+        (sum, entry) => sum + Math.max(0, entry.quantityDelta),
+        0,
+      );
+      const previousQuantity = target.quantity;
+      const resultingQuantity = Math.max(0, previousQuantity - totalToRevert);
+      const revertedQuantity = previousQuantity - resultingQuantity;
+      const resetIds = new Set(matchingEntries.map((entry) => entry.id));
+
+      const resetEntry: InventoryHistoryEntry = {
+        id: crypto.randomUUID(),
+        itemId: target.id,
+        kind: 'restock_reset',
+        quantityDelta: -revertedQuantity,
+        previousQuantity,
+        resultingQuantity,
+        note:
+          matchingEntries.length === 1
+            ? 'Reset restock entry'
+            : `Reset ${String(matchingEntries.length)} restock entries`,
+        createdAt: new Date().toISOString(),
+        resettable: false,
+      };
+
+      setItems((current) =>
+        current.map((item) =>
+          item.id === target.id ? { ...item, quantity: resultingQuantity } : item,
+        ),
+      );
+      setHistory((current) => [
+        resetEntry,
+        ...current.map((entry) =>
+          resetIds.has(entry.id) ? { ...entry, resettable: false } : entry,
+        ),
+      ]);
+
+      return {
+        ok: true,
+        revertedQuantity,
+        resultingQuantity,
+      };
+    },
+    [items, history],
+  );
+
+  const deleteItem = useCallback(
+    (itemId: string): boolean => {
+      const exists = items.some((item) => item.id === itemId);
+      if (!exists) return false;
+      setItems((current) => current.filter((item) => item.id !== itemId));
+      setHistory((current) => current.filter((entry) => entry.itemId !== itemId));
+      setHistoryModalItemId((current) => (current === itemId ? null : current));
+      return true;
+    },
+    [items],
+  );
+
+  const deductStock = useCallback(
+    (deductions: readonly StockAdjustment[]): void => {
+      const byId = new Map<string, number>();
+      for (const entry of deductions) {
+        if (entry.quantity > 0) {
+          byId.set(entry.itemId, (byId.get(entry.itemId) ?? 0) + entry.quantity);
+        }
+      }
+      if (byId.size === 0) return;
+
+      const nowIso = new Date().toISOString();
+      const newEntries: InventoryHistoryEntry[] = [];
+      for (const item of items) {
         const used = byId.get(item.id);
-        if (used === undefined) return item;
-        return { ...item, quantity: Math.max(0, item.quantity - used) };
-      }),
-    );
-  }, []);
+        if (used === undefined) continue;
+        const resulting = Math.max(0, item.quantity - used);
+        newEntries.push({
+          id: crypto.randomUUID(),
+          itemId: item.id,
+          kind: 'sale',
+          quantityDelta: -(item.quantity - resulting),
+          previousQuantity: item.quantity,
+          resultingQuantity: resulting,
+          note: 'POS order sale',
+          createdAt: nowIso,
+          resettable: false,
+        });
+      }
 
-  const restoreStock = useCallback((additions: readonly StockAdjustment[]): void => {
-    const byId = new Map<string, number>();
-    for (const entry of additions) {
-      byId.set(entry.itemId, (byId.get(entry.itemId) ?? 0) + entry.quantity);
-    }
-    setItems((current) =>
-      current.map((item) => {
+      setItems((current) =>
+        current.map((item) => {
+          const used = byId.get(item.id);
+          if (used === undefined) return item;
+          return { ...item, quantity: Math.max(0, item.quantity - used) };
+        }),
+      );
+      if (newEntries.length > 0) {
+        setHistory((current) => [...newEntries, ...current]);
+      }
+    },
+    [items],
+  );
+
+  const restoreStock = useCallback(
+    (additions: readonly StockAdjustment[]): void => {
+      const byId = new Map<string, number>();
+      for (const entry of additions) {
+        if (entry.quantity > 0) {
+          byId.set(entry.itemId, (byId.get(entry.itemId) ?? 0) + entry.quantity);
+        }
+      }
+      if (byId.size === 0) return;
+
+      const nowIso = new Date().toISOString();
+      const newEntries: InventoryHistoryEntry[] = [];
+      for (const item of items) {
         const added = byId.get(item.id);
-        if (added === undefined) return item;
-        return { ...item, quantity: item.quantity + added };
-      }),
-    );
-  }, []);
+        if (added === undefined) continue;
+        newEntries.push({
+          id: crypto.randomUUID(),
+          itemId: item.id,
+          kind: 'refund',
+          quantityDelta: added,
+          previousQuantity: item.quantity,
+          resultingQuantity: item.quantity + added,
+          note: 'Order refund restock',
+          createdAt: nowIso,
+          resettable: false,
+        });
+      }
+
+      setItems((current) =>
+        current.map((item) => {
+          const added = byId.get(item.id);
+          if (added === undefined) return item;
+          return { ...item, quantity: item.quantity + added };
+        }),
+      );
+      if (newEntries.length > 0) {
+        setHistory((current) => [...newEntries, ...current]);
+      }
+    },
+    [items],
+  );
 
   const value = useMemo<InventoryContextValue>(
-    () => ({ items, addItem, deductStock, restoreStock }),
-    [items, addItem, deductStock, restoreStock],
+    () => ({
+      items,
+      history,
+      historyModalItemId,
+      setHistoryModalItemId,
+      getItemHistory,
+      addItem,
+      restockItem,
+      resetRestock,
+      deleteItem,
+      deductStock,
+      restoreStock,
+    }),
+    [
+      items,
+      history,
+      historyModalItemId,
+      getItemHistory,
+      addItem,
+      restockItem,
+      resetRestock,
+      deleteItem,
+      deductStock,
+      restoreStock,
+    ],
   );
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>;

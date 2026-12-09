@@ -1,10 +1,12 @@
 import type { ZoomToolDefinition } from '@pos/shared/voiceAgent';
+import { VOICE_MEMORY_TOOLS } from './voiceMemoryTools';
 
 /**
  * JSON Schema function definitions passed in `session.update.session.think.tools`
- * for the Zoom Voice Agent API, covering every user action across Maya.
+ * for the Zoom Voice Agent API, covering every user action and Relate graph memory across Maya.
  */
 export const MAYA_AGENT_TOOLS: readonly ZoomToolDefinition[] = [
+  ...VOICE_MEMORY_TOOLS,
   {
     type: 'function',
     name: 'navigate_to_page',
@@ -366,6 +368,91 @@ export const MAYA_AGENT_TOOLS: readonly ZoomToolDefinition[] = [
         },
       },
       required: ['name', 'category', 'price_dollars', 'quantity'],
+    },
+  },
+  {
+    type: 'function',
+    name: 'inventory_restock_product',
+    description:
+      'Restock an existing Inventory product by adding stock units (with optional expiry date YYYY-MM-DD and note).',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Product name in Inventory (e.g. "Grilled Chicken Bowl").',
+        },
+        quantity: {
+          type: 'integer',
+          minimum: 1,
+          description: 'Whole number of stock units to add.',
+        },
+        expires_on: {
+          type: 'string',
+          description: 'Optional updated expiry date in YYYY-MM-DD format.',
+        },
+        note: {
+          type: 'string',
+          description: 'Optional restock note (e.g. "Morning supplier delivery").',
+        },
+      },
+      required: ['query', 'quantity'],
+    },
+  },
+  {
+    type: 'function',
+    name: 'inventory_get_product_history',
+    description:
+      'View the stock movement and restock history for a specific Inventory product, and optionally open its Product History dialog on the Inventory screen.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Product name to inspect history for.',
+        },
+        open_modal: {
+          type: 'boolean',
+          description: 'Set true to open the Product History modal on the Inventory screen.',
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    type: 'function',
+    name: 'inventory_reset_restock',
+    description:
+      'Reset/undo active restock additions on an Inventory product, reverting its stock count prior to those restocks.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Product name whose active restocks should be reset.',
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    type: 'function',
+    name: 'inventory_delete_product',
+    description:
+      'Delete a product from Inventory and the POS catalog. Requires confirmed=true after asking the user for confirmation.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Product name to delete from Inventory.',
+        },
+        confirmed: {
+          type: 'boolean',
+          description: 'True only after the user explicitly confirmed deleting this product.',
+        },
+      },
+      required: ['query'],
     },
   },
   {

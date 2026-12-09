@@ -7,12 +7,23 @@ import {
   type MainToCoreMessage,
 } from '@pos/shared/aiAgent';
 import { IPC_PUSH_CHANNELS } from '@pos/shared/ipcChannels';
+import type { MemoryCommand, MemoryCommandResult } from '@pos/shared/memory';
 import type { AiSettingsStore } from './aiSettingsStore';
 import type { Logger } from './logger';
+
+const MEMORY_COMMAND_TIMEOUT_MS = 8_000;
+const MEMORY_INGEST_TIMEOUT_MS = 16_000;
+
+interface PendingMemoryCall {
+  readonly resolve: (result: MemoryCommandResult) => void;
+  readonly reject: (err: Error) => void;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
 
 export interface CoreSupervisor {
   readonly runChatTurn: (input: AgentRunChatInput) => Promise<boolean>;
   readonly cancelChatTurn: (requestId: string) => boolean;
+  readonly executeMemoryCommand: (command: MemoryCommand) => Promise<MemoryCommandResult>;
   readonly shutdown: () => Promise<void>;
 }
 
@@ -26,25 +37,36 @@ function broadcastAgentEvent(event: AgentChatStreamEvent): void {
 
 /**
  * Spawns & supervises the dedicated Electron `utilityProcess` ("core process")
- * running Vercel AI SDK (`ai`) tool orchestration off the main thread (`AGENTS.md §7.B`).
+ * owning `./data/memory.rl` (`@relate/relate`) and Vercel AI SDK (`ai`) (`AGENTS.md §7.B`).
  */
 export function createCoreSupervisor(
   aiSettingsStore: AiSettingsStore,
+  relateMemoryPath: string,
   logger: Logger,
 ): CoreSupervisor {
   let child: UtilityProcess | null = null;
   let shuttingDown = false;
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
+  const pendingMemoryCalls = new Map<string, PendingMemoryCall>();
+
+  const failPendingMemoryCalls = (reason: string): void => {
+    for (const [reqId, pending] of pendingMemoryCalls.entries()) {
+      clearTimeout(pending.timer);
+      pendingMemoryCalls.delete(reqId);
+      pending.reject(new Error(reason));
+    }
+  };
 
   const ensureSpawned = (): UtilityProcess => {
     if (child !== null) return child;
 
     const coreEntry = join(import.meta.dirname, 'core.js');
     const proc = utilityProcess.fork(coreEntry, [], {
-      serviceName: 'Maya Core Agent',
+      serviceName: 'Maya Core Agent & Relate Memory',
       stdio: 'pipe',
       env: {
         NODE_ENV: process.env.NODE_ENV ?? 'production',
+        RELATE_MEMORY_PATH: relateMemoryPath,
       },
     });
 
@@ -64,13 +86,29 @@ export function createCoreSupervisor(
         logger.warn('Dropped malformed message from core utilityProcess');
         return;
       }
-      if (parsed.data.type === 'stream_event') {
-        broadcastAgentEvent(parsed.data.event);
+      const msg = parsed.data;
+      if (msg.type === 'stream_event') {
+        broadcastAgentEvent(msg.event);
+      } else if (msg.type === 'memory_result') {
+        const pending = pendingMemoryCalls.get(msg.requestId);
+        if (pending !== undefined) {
+          clearTimeout(pending.timer);
+          pendingMemoryCalls.delete(msg.requestId);
+          pending.resolve(msg.result);
+        }
+      } else if (msg.type === 'memory_error') {
+        const pending = pendingMemoryCalls.get(msg.requestId);
+        if (pending !== undefined) {
+          clearTimeout(pending.timer);
+          pendingMemoryCalls.delete(msg.requestId);
+          pending.reject(new Error(msg.message));
+        }
       }
     });
 
     proc.on('exit', (code) => {
       child = null;
+      failPendingMemoryCalls('Core process exited while executing Relate memory command');
       if (!shuttingDown) {
         logger.warn('Core utilityProcess exited unexpectedly; scheduling restart', { code });
         restartTimer = setTimeout(() => {
@@ -90,7 +128,6 @@ export function createCoreSupervisor(
     return true;
   };
 
-  // Pre-warm core process at startup so first chat turn has zero fork latency
   ensureSpawned();
 
   return {
@@ -109,8 +146,32 @@ export function createCoreSupervisor(
       return true;
     },
 
+    async executeMemoryCommand(command: MemoryCommand): Promise<MemoryCommandResult> {
+      const requestId = crypto.randomUUID();
+      const resolvedConfig =
+        command.kind === 'ingest_turn' ? await aiSettingsStore.resolveRuntimeConfig() : undefined;
+      const timeoutMs =
+        command.kind === 'ingest_turn' ? MEMORY_INGEST_TIMEOUT_MS : MEMORY_COMMAND_TIMEOUT_MS;
+
+      return new Promise<MemoryCommandResult>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pendingMemoryCalls.delete(requestId);
+          reject(new Error('Relate memory command timed out'));
+        }, timeoutMs);
+
+        pendingMemoryCalls.set(requestId, { resolve, reject, timer });
+        postToCore({
+          type: 'memory_command',
+          requestId,
+          command,
+          ...(resolvedConfig !== undefined ? { resolvedConfig } : {}),
+        });
+      });
+    },
+
     async shutdown(): Promise<void> {
       shuttingDown = true;
+      failPendingMemoryCalls('Application shutting down');
       if (restartTimer !== null) {
         clearTimeout(restartTimer);
         restartTimer = null;
@@ -123,7 +184,7 @@ export function createCoreSupervisor(
         const timeout = setTimeout(() => {
           active.kill();
           resolve();
-        }, 1_500);
+        }, 2_000);
         active.once('exit', () => {
           clearTimeout(timeout);
           resolve();

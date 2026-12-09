@@ -8,6 +8,7 @@
     "./chat": "./src/chat.ts",
     "./ipc": "./src/ipc.ts",
     "./ipcChannels": "./src/ipcChannels.ts",
+    "./memory": "./src/memory.ts",
     "./money": "./src/money.ts",
     "./onboarding": "./src/onboarding.ts",
     "./receipt": "./src/receipt.ts",

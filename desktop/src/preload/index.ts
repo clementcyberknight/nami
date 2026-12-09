@@ -25,6 +25,7 @@ const api: PosDesktopApi = {
   saveAiSdkSettings: (input) => invoke(IPC_CHANNELS.agentSaveSettings, input),
   runAgentChatTurn: (input) => invoke(IPC_CHANNELS.agentRunChat, input),
   cancelAgentChatTurn: (input) => invoke(IPC_CHANNELS.agentCancelChat, input),
+  executeMemoryCommand: (input) => invoke(IPC_CHANNELS.memoryExecute, input),
   onAgentChatEvent: (listener: (event: AgentChatStreamEvent) => void): (() => void) => {
     const handler = (_ipcEvent: IpcRendererEvent, rawPayload: unknown): void => {
       const parsed = agentChatStreamEventSchema.safeParse(rawPayload);

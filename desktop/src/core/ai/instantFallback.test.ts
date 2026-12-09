@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AgentAppSnapshot, AgentUiAction } from '@pos/shared/aiAgent';
 import type { ChatToolStep } from '@pos/shared/chat';
+import { RelateMemoryClient } from '../memory/relateClient';
 import { runInstantAgentFallback } from './instantFallback';
 
 function buildSnapshot(): AgentAppSnapshot {
@@ -34,6 +38,19 @@ function buildSnapshot(): AgentAppSnapshot {
         unit: 'bowls',
         reorderLevel: 6,
         expiresOn: null,
+      },
+    ],
+    inventoryHistory: [
+      {
+        id: 'h1',
+        itemId: 'i1',
+        kind: 'restock',
+        quantityDelta: 10,
+        previousQuantity: 12,
+        resultingQuantity: 22,
+        note: 'Morning supplier delivery',
+        createdAt: '2026-12-09T09:00:00.000Z',
+        resettable: true,
       },
     ],
     sales: [
@@ -129,5 +146,118 @@ describe('runInstantAgentFallback (Vercel AI SDK core tools)', () => {
     expect(reply).toContain('Grilled Chicken Bowl');
     expect(actions.some((a) => a.kind === 'pos_add_item' && a.quantity === 2)).toBe(true);
     expect(actions.some((a) => a.kind === 'pos_set_payment' && a.method === 'card')).toBe(true);
+  });
+
+  it('restocks, inspects history, resets restock, and confirms deletion via AI SDK tools', async () => {
+    const actions: AgentUiAction[] = [];
+    const hooks = {
+      onStep: () => {
+        // recorded by caller
+      },
+      onUiAction: (action: AgentUiAction) => {
+        actions.push(action);
+      },
+    };
+
+    const restockReply = await runInstantAgentFallback(
+      'Restock 8 Grilled Chicken Bowls',
+      buildSnapshot(),
+      hooks,
+    );
+    expect(restockReply).toContain('+8 bowls');
+    expect(
+      actions.some((a) => a.kind === 'inventory_restock_product' && a.quantity === 8),
+    ).toBe(true);
+
+    const historyReply = await runInstantAgentFallback(
+      'View history for Grilled Chicken Bowl',
+      buildSnapshot(),
+      hooks,
+    );
+    expect(historyReply).toContain('Stock & Restock History');
+    expect(actions.some((a) => a.kind === 'inventory_open_history' && a.itemId === 'i1')).toBe(
+      true,
+    );
+
+    const resetReply = await runInstantAgentFallback(
+      'Reset restock for Grilled Chicken Bowl',
+      buildSnapshot(),
+      hooks,
+    );
+    expect(resetReply).toContain('-**10 bowls**');
+    expect(actions.some((a) => a.kind === 'inventory_reset_restock' && a.itemId === 'i1')).toBe(
+      true,
+    );
+
+    const askDelete = await runInstantAgentFallback(
+      'Delete Grilled Chicken Bowl from inventory',
+      buildSnapshot(),
+      hooks,
+    );
+    expect(askDelete).toContain('Confirm deletion of **Grilled Chicken Bowl**');
+    expect(actions.some((a) => a.kind === 'inventory_delete_product')).toBe(false);
+
+    const confirmDelete = await runInstantAgentFallback('Yes', buildSnapshot(), hooks, [
+      { role: 'assistant', content: askDelete },
+    ]);
+    expect(confirmDelete).toContain('Deleted **Grilled Chicken Bowl**');
+    expect(actions.some((a) => a.kind === 'inventory_delete_product' && a.itemId === 'i1')).toBe(
+      true,
+    );
+  });
+
+  it('persists superseding business facts and surfaces Guest allergies via Relate memory tools', async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'maya-agent-relate-'));
+    const rlFile = join(tempDir, 'agent-memory.rl');
+    const relate = new RelateMemoryClient(rlFile);
+    const steps: ChatToolStep[] = [];
+    const actions: AgentUiAction[] = [];
+    const hooks = {
+      onStep: (step: ChatToolStep) => {
+        steps.push(step);
+      },
+      onUiAction: (action: AgentUiAction) => {
+        actions.push(action);
+      },
+    };
+
+    try {
+      const rememberReply = await runInstantAgentFallback(
+        'Remember that our primary protein supplier switched to Ridgecrest Farms on Mondays at 7 AM',
+        buildSnapshot(),
+        hooks,
+        [],
+        relate,
+      );
+      expect(rememberReply).toContain('Ridgecrest Farms');
+      expect(rememberReply).toContain('[:SUPERSEDES]');
+
+      const briefingReply = await runInstantAgentFallback(
+        'Give me my connected shift briefing and what you remember about my business',
+        buildSnapshot(),
+        hooks,
+        [],
+        relate,
+      );
+      expect(briefingReply).toContain('Connected Memory Briefing');
+      expect(briefingReply).toContain('Ridgecrest Farms');
+      expect(briefingReply).toContain('Sarah Jenkins');
+
+      const orderForGuest = await runInstantAgentFallback(
+        'Sell 1 Grilled Chicken Bowl for Sarah Jenkins on card',
+        buildSnapshot(),
+        hooks,
+        [],
+        relate,
+      );
+      expect(orderForGuest).toContain('Grilled Chicken Bowl');
+      expect(orderForGuest).toContain('Relate Guest Alert (Sarah Jenkins)');
+      expect(orderForGuest).toContain('peanut & shellfish allergy');
+      expect(steps.some((s) => s.toolName === 'rememberBusinessFact')).toBe(true);
+      expect(steps.some((s) => s.toolName === 'recallConnectedMemory')).toBe(true);
+    } finally {
+      relate.close();
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

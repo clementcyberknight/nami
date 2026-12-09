@@ -28,13 +28,30 @@ export function createIpcHandlers(deps: HandlerDependencies): IpcHandlerMap {
       platform: process.platform,
     }),
     'onboarding:getProfile': () => deps.onboardingStore.load(),
-    'onboarding:saveProfile': (input) => deps.onboardingStore.save(input),
+    'onboarding:saveProfile': async (input) => {
+      const saved = await deps.onboardingStore.save(input);
+      deps.coreSupervisor
+        .executeMemoryCommand({
+          kind: 'sync_owner_business',
+          businessName: saved.businessName,
+          ownerName: saved.ownerName,
+          revenueRange: saved.revenueBand,
+          teamSize: saved.teamSizeBand,
+        })
+        .catch((err: unknown) => {
+          deps.printLogger.warn('Failed to sync saved onboarding profile into Relate graph', {
+            reason: err instanceof Error ? err.message : String(err),
+          });
+        });
+      return saved;
+    },
     'onboarding:resetProfile': () => deps.onboardingStore.reset(),
     'pos:printReceipt': (input) => printThermalReceiptWindow(input, deps.printLogger),
     'agent:getSettings': () => deps.aiSettingsStore.getSettings(),
     'agent:saveSettings': (input) => deps.aiSettingsStore.saveSettings(input),
     'agent:runChat': (input) => deps.coreSupervisor.runChatTurn(input),
     'agent:cancelChat': (input) => deps.coreSupervisor.cancelChatTurn(input.requestId),
+    'memory:execute': (input) => deps.coreSupervisor.executeMemoryCommand(input),
     'voice:getSettings': () => deps.voiceSettingsStore.getSettings(),
     'voice:saveSettings': (input) => deps.voiceSettingsStore.saveSettings(input),
     'voice:startSession': (input) => deps.voiceBridge.startSession(input),

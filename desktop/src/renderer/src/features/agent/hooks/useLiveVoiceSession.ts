@@ -1,14 +1,25 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { ChatToolBadge } from '@pos/shared/chat';
+import type { MemoryBriefing, MemoryCommand, MemoryCommandResult } from '@pos/shared/memory';
+import type { Result } from '@pos/shared/result';
 import type { VoiceBridgeServerEvent } from '@pos/shared/voiceAgent';
 import { voiceDesktopClient } from '@/api/useVoiceAgent';
 import type { ChatThreadsContextValue } from '@/features/chat/ChatThreadsContext';
 import { Pcm16PlaybackQueue, PcmMicStreamer } from '@/features/voice/audioEngine';
 import type { OrbPose } from '@/features/voice/types';
 import type { ProductCandidate } from '../candidates';
-import { executeAgentTool, type AgentAppController } from '../executor';
+import {
+  executeAgentTool,
+  type AgentAppController,
+  type AgentToolExecutionResult,
+} from '../executor';
 import { buildMayaAgentInstructions, buildMayaVocabularyPhrases } from '../prompt';
 import { MAYA_AGENT_TOOLS } from '../tools';
+import {
+  executeVoiceMemoryTool,
+  isVoiceMemoryToolName,
+  isVoiceMemoryWriteToolName,
+} from '../voiceMemoryTools';
 
 const VOICE_SESSION_ID = 'maya-live-voice';
 
@@ -16,6 +27,8 @@ export interface UseLiveVoiceSessionParams {
   readonly controllerRef: RefObject<AgentAppController>;
   readonly pendingCandidatesRef: RefObject<readonly ProductCandidate[]>;
   readonly chatThreadsRef: RefObject<ChatThreadsContextValue>;
+  readonly memoryBriefingRef: RefObject<MemoryBriefing | null>;
+  readonly executeMemoryCommand: (command: MemoryCommand) => Promise<Result<MemoryCommandResult>>;
   readonly isConfiguredFallback: boolean;
 }
 
@@ -36,6 +49,8 @@ export function useLiveVoiceSession({
   controllerRef,
   pendingCandidatesRef,
   chatThreadsRef,
+  memoryBriefingRef,
+  executeMemoryCommand,
   isConfiguredFallback,
 }: UseLiveVoiceSessionParams): LiveVoiceSessionState {
   const [voiceActive, setVoiceActive] = useState(false);
@@ -51,6 +66,13 @@ export function useLiveVoiceSession({
   const voiceActiveRef = useRef(false);
   const agentSpeakingRef = useRef(false);
   const voiceThreadIdRef = useRef<string | null>(null);
+  const currentVoiceTurnRef = useRef<{
+    userTranscript: string;
+    hadExplicitMemoryWrite: boolean;
+  }>({
+    userTranscript: '',
+    hadExplicitMemoryWrite: false,
+  });
   const activeVoiceReplyRef = useRef<{
     threadId: string;
     messageId: string;
@@ -75,15 +97,31 @@ export function useLiveVoiceSession({
 
   const syncContext = useCallback((): void => {
     const ctrl = controllerRef.current;
-    const phrases = buildMayaVocabularyPhrases(ctrl.inventory.items.map((item) => item.name));
-    const instructions = buildMayaAgentInstructions(ctrl, 'voice', pendingCandidatesRef.current);
+    const briefing = memoryBriefingRef.current;
+    const extraNames =
+      briefing === null
+        ? []
+        : [
+            ...briefing.guests.map((g) => g.name),
+            ...briefing.suppliers.map((s) => s.name),
+          ];
+    const phrases = buildMayaVocabularyPhrases(
+      ctrl.inventory.items.map((item) => item.name),
+      extraNames,
+    );
+    const instructions = buildMayaAgentInstructions(
+      ctrl,
+      'voice',
+      pendingCandidatesRef.current,
+      briefing,
+    );
     void voiceDesktopClient.updateContext({
       sessionId: VOICE_SESSION_ID,
       instructions,
       vocabularyPhrases: phrases,
       tools: [...MAYA_AGENT_TOOLS],
     });
-  }, [controllerRef, pendingCandidatesRef]);
+  }, [controllerRef, memoryBriefingRef, pendingCandidatesRef]);
 
   const interruptVoiceOutput = useCallback((): void => {
     const playedMs = playbackRef.current?.stopAndGetPlayedMs() ?? 0;
@@ -133,6 +171,10 @@ export function useLiveVoiceSession({
         case 'user_transcript': {
           setLiveTranscript(event.transcript);
           setOrbPose('thinking');
+          currentVoiceTurnRef.current = {
+            userTranscript: event.transcript,
+            hadExplicitMemoryWrite: false,
+          };
           const appended = chatThreadsRef.current.appendMessage({
             ...(voiceThreadIdRef.current !== null ? { threadId: voiceThreadIdRef.current } : {}),
             role: 'user',
@@ -181,45 +223,125 @@ export function useLiveVoiceSession({
 
         case 'function_call': {
           setOrbPose('thinking');
-          const result = executeAgentTool(controllerRef.current, event.name, event.argumentsJson);
-          if (result.badge !== undefined) {
-            setLastVoiceBadge(result.badge);
-            const currentReply = activeVoiceReplyRef.current;
-            if (currentReply !== null) {
-              currentReply.badges.push(result.badge);
-              chatThreadsRef.current.updateMessage(currentReply.threadId, currentReply.messageId, {
-                toolBadges: currentReply.badges,
-              });
-            } else {
-              const appended = chatThreadsRef.current.appendMessage({
-                ...(voiceThreadIdRef.current !== null ? { threadId: voiceThreadIdRef.current } : {}),
-                role: 'assistant',
-                content: result.message,
-                source: 'voice',
-                toolBadges: [result.badge],
-              });
-              voiceThreadIdRef.current = appended.threadId;
-              activeVoiceReplyRef.current = {
-                threadId: appended.threadId,
-                messageId: appended.messageId,
-                text: '',
-                badges: [result.badge],
-              };
+          const finalizeToolCall = (result: AgentToolExecutionResult): void => {
+            if (result.badge !== undefined) {
+              setLastVoiceBadge(result.badge);
+              const currentReply = activeVoiceReplyRef.current;
+              if (currentReply !== null) {
+                currentReply.badges.push(result.badge);
+                chatThreadsRef.current.updateMessage(
+                  currentReply.threadId,
+                  currentReply.messageId,
+                  {
+                    toolBadges: currentReply.badges,
+                  },
+                );
+              } else {
+                const appended = chatThreadsRef.current.appendMessage({
+                  ...(voiceThreadIdRef.current !== null
+                    ? { threadId: voiceThreadIdRef.current }
+                    : {}),
+                  role: 'assistant',
+                  content: result.message,
+                  source: 'voice',
+                  toolBadges: [result.badge],
+                });
+                voiceThreadIdRef.current = appended.threadId;
+                activeVoiceReplyRef.current = {
+                  threadId: appended.threadId,
+                  messageId: appended.messageId,
+                  text: '',
+                  badges: [result.badge],
+                };
+              }
             }
+            void voiceDesktopClient.submitToolOutput({
+              sessionId: VOICE_SESSION_ID,
+              callId: event.callId,
+              output: JSON.stringify({
+                ok: result.ok,
+                message: result.message,
+                ...result.payload,
+              }),
+            });
+            syncContext();
+          };
+
+          if (isVoiceMemoryToolName(event.name)) {
+            if (isVoiceMemoryWriteToolName(event.name)) {
+              currentVoiceTurnRef.current.hadExplicitMemoryWrite = true;
+            }
+            void executeVoiceMemoryTool(
+              event.name,
+              event.argumentsJson,
+              executeMemoryCommand,
+            ).then(finalizeToolCall);
+          } else {
+            finalizeToolCall(
+              executeAgentTool(controllerRef.current, event.name, event.argumentsJson),
+            );
           }
-          void voiceDesktopClient.submitToolOutput({
-            sessionId: VOICE_SESSION_ID,
-            callId: event.callId,
-            output: JSON.stringify({ ok: result.ok, message: result.message, ...result.payload }),
-          });
-          syncContext();
           return;
         }
 
-        case 'response_done':
+        case 'response_done': {
+          const finishedUserText = currentVoiceTurnRef.current.userTranscript.trim();
+          const hadExplicitMemoryWrite = currentVoiceTurnRef.current.hadExplicitMemoryWrite;
+          const finishedReply = activeVoiceReplyRef.current;
+
+          currentVoiceTurnRef.current = {
+            userTranscript: '',
+            hadExplicitMemoryWrite: false,
+          };
           activeVoiceReplyRef.current = null;
+
           if (!agentSpeakingRef.current && voiceActiveRef.current) setOrbPose('listening');
+
+          if (finishedUserText !== '' && !hadExplicitMemoryWrite) {
+            const briefing = memoryBriefingRef.current;
+            void executeMemoryCommand({
+              kind: 'ingest_turn',
+              source: 'voice',
+              userText: finishedUserText,
+              assistantText: finishedReply?.text ?? '',
+              ...(briefing?.ownerName !== null && briefing?.ownerName !== undefined
+                ? { ownerName: briefing.ownerName }
+                : {}),
+              ...(briefing?.businessName !== null && briefing?.businessName !== undefined
+                ? { businessName: briefing.businessName }
+                : {}),
+              hadExplicitMemoryToolCall: false,
+            }).then((res) => {
+              if (!res.ok) return;
+              const persistedCount =
+                res.data.matchedFacts.length +
+                res.data.matchedGuests.length +
+                res.data.matchedSuppliers.length +
+                res.data.matchedNotes.length +
+                res.data.matchedReminders.length;
+              if (persistedCount <= 0) return;
+
+              const autoBadge: ChatToolBadge = {
+                id: crypto.randomUUID(),
+                label: `Relate · Voice Memory (${String(persistedCount)})`,
+                tone: 'lime',
+              };
+              setLastVoiceBadge(autoBadge);
+              if (finishedReply !== null) {
+                const nextBadges = [...finishedReply.badges, autoBadge];
+                chatThreadsRef.current.updateMessage(
+                  finishedReply.threadId,
+                  finishedReply.messageId,
+                  {
+                    toolBadges: nextBadges,
+                  },
+                );
+              }
+              syncContext();
+            });
+          }
           return;
+        }
 
         case 'error':
           setVoiceError(event.message);
@@ -246,7 +368,16 @@ export function useLiveVoiceSession({
     return () => {
       unsubscribe();
     };
-  }, [chatThreadsRef, controllerRef, ensurePlayback, interruptVoiceOutput, stopVoiceSession, syncContext]);
+  }, [
+    chatThreadsRef,
+    controllerRef,
+    ensurePlayback,
+    executeMemoryCommand,
+    interruptVoiceOutput,
+    memoryBriefingRef,
+    stopVoiceSession,
+    syncContext,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -282,8 +413,24 @@ export function useLiveVoiceSession({
     setOrbPose('thinking');
 
     const ctrl = controllerRef.current;
-    const phrases = buildMayaVocabularyPhrases(ctrl.inventory.items.map((item) => item.name));
-    const instructions = buildMayaAgentInstructions(ctrl, 'voice', pendingCandidatesRef.current);
+    const briefing = memoryBriefingRef.current;
+    const extraNames =
+      briefing === null
+        ? []
+        : [
+            ...briefing.guests.map((g) => g.name),
+            ...briefing.suppliers.map((s) => s.name),
+          ];
+    const phrases = buildMayaVocabularyPhrases(
+      ctrl.inventory.items.map((item) => item.name),
+      extraNames,
+    );
+    const instructions = buildMayaAgentInstructions(
+      ctrl,
+      'voice',
+      pendingCandidatesRef.current,
+      briefing,
+    );
 
     const startRes = await voiceDesktopClient.startSession({
       sessionId: VOICE_SESSION_ID,
@@ -330,6 +477,7 @@ export function useLiveVoiceSession({
     ensurePlayback,
     interruptVoiceOutput,
     isConfiguredFallback,
+    memoryBriefingRef,
     pendingCandidatesRef,
     stopVoiceSession,
   ]);

@@ -6,7 +6,16 @@ export {
   type InventoryContextValue,
   type StockAdjustment,
 } from './InventoryContext';
-export { stockStatus, type InventoryItem, type NewInventoryItem, type StockStatus } from './types';
+export {
+  stockStatus,
+  type InventoryHistoryEntry,
+  type InventoryHistoryKind,
+  type InventoryItem,
+  type NewInventoryItem,
+  type ResetRestockResult,
+  type RestockItemInput,
+  type StockStatus,
+} from './types';
 
 /** Loaded on demand to keep the startup bundle small. */
 export const InventoryPage = lazy(async () => {

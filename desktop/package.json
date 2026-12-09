@@ -10,11 +10,13 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "seed": "electron-vite build && node out/main/core.js --seed"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.103",
     "@pos/shared": "*",
+    "@relate/relate": "^1.6.0",
     "@remixicon/react": "^4.9.0",
     "ai": "^7.1.4",
     "react": "^19.3.1",

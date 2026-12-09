@@ -6,6 +6,7 @@ import type {
   SnapshotInventoryItem,
 } from '@pos/shared/aiAgent';
 import type { ChatToolBadge, ChatToolStep } from '@pos/shared/chat';
+import { memoryTopicSchema } from '@pos/shared/memory';
 import {
   calculateTaxMinor,
   formatBpsPercent,
@@ -46,6 +47,8 @@ function findProduct(
   return { exact: matches.length === 1 ? (matches[0] ?? null) : null, matches };
 }
 
+import type { RelateMemoryClient } from '../memory/relateClient';
+
 export interface CoreToolHooks {
   readonly onStep: (step: ChatToolStep, badge?: ChatToolBadge) => void;
   readonly onUiAction: (action: AgentUiAction) => void;
@@ -59,7 +62,11 @@ function badge(label: string, tone: ChatToolBadge['tone'] = 'neutral'): ChatTool
  * Builds the Vercel AI SDK `tool()` suite operating on a mutable working copy of
  * `AgentAppSnapshot` so multi-step tool chains within one turn observe prior mutations.
  */
-export function createPersonalAgentTools(initialSnapshot: AgentAppSnapshot, hooks: CoreToolHooks) {
+export function createPersonalAgentTools(
+  initialSnapshot: AgentAppSnapshot,
+  hooks: CoreToolHooks,
+  relateMemory?: RelateMemoryClient,
+) {
   const snap: AgentAppSnapshot = structuredClone(initialSnapshot);
   let stepCounter = 0;
 
@@ -315,6 +322,17 @@ export function createPersonalAgentTools(initialSnapshot: AgentAppSnapshot, hook
           expiresOn: validExpiry,
         };
         snap.inventory.unshift(newItem);
+        snap.inventoryHistory.unshift({
+          id: `hist-${crypto.randomUUID()}`,
+          itemId: newItem.id,
+          kind: 'initial',
+          quantityDelta: quantity,
+          previousQuantity: 0,
+          resultingQuantity: quantity,
+          note: 'Product created',
+          createdAt: new Date().toISOString(),
+          resettable: false,
+        });
 
         hooks.onUiAction({
           kind: 'inventory_add_product',
@@ -347,6 +365,328 @@ export function createPersonalAgentTools(initialSnapshot: AgentAppSnapshot, hook
             quantity,
             unit,
           },
+        };
+      },
+    }),
+
+    restockInventoryProduct: tool({
+      description:
+        'Restock an existing Inventory product by adding units (and optional updated expiry date or restock note).',
+      inputSchema: z.object({
+        productQuery: z.string().min(1),
+        quantity: z.number().int().min(1),
+        expiresOn: z.string().optional(),
+        note: z.string().optional(),
+      }),
+      execute: ({ productQuery, quantity, expiresOn, note }) => {
+        const callId = nextId('restockInventoryProduct');
+        const found = findProduct(snap.inventory, productQuery);
+        const target = found.exact ?? found.matches[0];
+        if (target === undefined) {
+          hooks.onStep({
+            toolCallId: callId,
+            toolName: 'restockInventoryProduct',
+            label: `Product "${productQuery}" not found`,
+            state: 'result',
+            summary: 'No matching Inventory product to restock',
+          });
+          return { ok: false as const, message: `No product matched "${productQuery}".` };
+        }
+
+        const prevQty = target.quantity;
+        const nextQty = prevQty + quantity;
+        const validExpiry =
+          expiresOn !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(expiresOn)
+            ? expiresOn
+            : undefined;
+        const cleanNote = note?.trim() ?? '';
+
+        snap.inventory = snap.inventory.map((item) =>
+          item.id === target.id
+            ? {
+                ...item,
+                quantity: nextQty,
+                ...(validExpiry !== undefined ? { expiresOn: validExpiry } : {}),
+              }
+            : item,
+        );
+        snap.inventoryHistory.unshift({
+          id: `hist-${crypto.randomUUID()}`,
+          itemId: target.id,
+          kind: 'restock',
+          quantityDelta: quantity,
+          previousQuantity: prevQty,
+          resultingQuantity: nextQty,
+          note: cleanNote !== '' ? cleanNote : 'Stock replenishment',
+          createdAt: new Date().toISOString(),
+          resettable: true,
+        });
+
+        hooks.onUiAction({
+          kind: 'inventory_restock_product',
+          itemId: target.id,
+          quantity,
+          ...(validExpiry !== undefined ? { expiresOn: validExpiry } : {}),
+          ...(cleanNote !== '' ? { note: cleanNote } : {}),
+        });
+
+        hooks.onStep(
+          {
+            toolCallId: callId,
+            toolName: 'restockInventoryProduct',
+            label: `Restocked ${target.name} (+${String(quantity)} ${target.unit})`,
+            state: 'result',
+            summary: `Stock updated from ${String(prevQty)} → ${String(nextQty)} ${target.unit}`,
+          },
+          badge(`Restocked ${target.name} +${String(quantity)}`, 'lime'),
+        );
+
+        return {
+          ok: true as const,
+          product: target.name,
+          addedQuantity: quantity,
+          previousQuantity: prevQty,
+          resultingQuantity: nextQty,
+          unit: target.unit,
+        };
+      },
+    }),
+
+    getProductHistory: tool({
+      description:
+        'View the stock movement and restock history ledger for an Inventory product (initial stock, restocks, POS sales, refunds, and restock resets). Optionally opens the Product History modal on Inventory.',
+      inputSchema: z.object({
+        productQuery: z.string().min(1),
+        openModal: z.boolean().optional(),
+      }),
+      execute: ({ productQuery, openModal }) => {
+        const callId = nextId('getProductHistory');
+        const found = findProduct(snap.inventory, productQuery);
+        const target = found.exact ?? found.matches[0];
+        if (target === undefined) {
+          hooks.onStep({
+            toolCallId: callId,
+            toolName: 'getProductHistory',
+            label: `Product "${productQuery}" not found`,
+            state: 'result',
+            summary: 'No matching Inventory product',
+          });
+          return { ok: false as const, message: `No product matched "${productQuery}".` };
+        }
+
+        if (openModal === true) {
+          hooks.onUiAction({ kind: 'inventory_open_history', itemId: target.id });
+        }
+
+        const entries = snap.inventoryHistory.filter((entry) => entry.itemId === target.id);
+        const activeRestocked = entries.reduce(
+          (sum, entry) =>
+            entry.kind === 'restock' && entry.resettable
+              ? sum + Math.max(0, entry.quantityDelta)
+              : sum,
+          0,
+        );
+
+        hooks.onStep(
+          {
+            toolCallId: callId,
+            toolName: 'getProductHistory',
+            label: `Inspected history for ${target.name}`,
+            state: 'result',
+            summary: `${String(entries.length)} ledger event(s) · Active restocked: +${String(activeRestocked)} ${target.unit}`,
+            details: entries
+              .slice(0, 5)
+              .map(
+                (e) =>
+                  `${e.kind}: ${e.quantityDelta >= 0 ? '+' : ''}${String(e.quantityDelta)} (${String(e.previousQuantity)} → ${String(e.resultingQuantity)} ${target.unit}) — ${e.note}`,
+              ),
+          },
+          badge(`History · ${target.name}`, 'blue'),
+        );
+
+        return {
+          ok: true as const,
+          product: target.name,
+          category: target.category,
+          currentQuantity: target.quantity,
+          unit: target.unit,
+          activeRestockedQuantity: activeRestocked,
+          entries: entries.slice(0, 15).map((e) => ({
+            kind: e.kind,
+            quantityDelta: e.quantityDelta,
+            previousQuantity: e.previousQuantity,
+            resultingQuantity: e.resultingQuantity,
+            note: e.note,
+            createdAt: e.createdAt,
+            resettable: e.resettable,
+          })),
+        };
+      },
+    }),
+
+    resetProductRestock: tool({
+      description:
+        'Reset/undo active restock additions on an Inventory product, reverting its stock count prior to those restocks and recording a restock_reset entry in history.',
+      inputSchema: z.object({
+        productQuery: z.string().min(1),
+      }),
+      execute: ({ productQuery }) => {
+        const callId = nextId('resetProductRestock');
+        const found = findProduct(snap.inventory, productQuery);
+        const target = found.exact ?? found.matches[0];
+        if (target === undefined) {
+          hooks.onStep({
+            toolCallId: callId,
+            toolName: 'resetProductRestock',
+            label: `Product "${productQuery}" not found`,
+            state: 'result',
+            summary: 'No matching Inventory product',
+          });
+          return { ok: false as const, message: `No product matched "${productQuery}".` };
+        }
+
+        const activeEntries = snap.inventoryHistory.filter(
+          (entry) =>
+            entry.itemId === target.id && entry.kind === 'restock' && entry.resettable,
+        );
+        if (activeEntries.length === 0) {
+          hooks.onStep({
+            toolCallId: callId,
+            toolName: 'resetProductRestock',
+            label: `Checked restocks on ${target.name}`,
+            state: 'result',
+            summary: 'No active restock entries to reset',
+          });
+          return {
+            ok: false as const,
+            message: `There are no active restocks to reset for ${target.name} (current stock: ${String(target.quantity)} ${target.unit}).`,
+          };
+        }
+
+        const revertSum = activeEntries.reduce(
+          (sum, e) => sum + Math.max(0, e.quantityDelta),
+          0,
+        );
+        const prevQty = target.quantity;
+        const nextQty = Math.max(0, prevQty - revertSum);
+        const reverted = prevQty - nextQty;
+        const resetIds = new Set(activeEntries.map((e) => e.id));
+
+        snap.inventory = snap.inventory.map((item) =>
+          item.id === target.id ? { ...item, quantity: nextQty } : item,
+        );
+        snap.inventoryHistory = [
+          {
+            id: `hist-${crypto.randomUUID()}`,
+            itemId: target.id,
+            kind: 'restock_reset',
+            quantityDelta: -reverted,
+            previousQuantity: prevQty,
+            resultingQuantity: nextQty,
+            note: 'Reset restock via Maya',
+            createdAt: new Date().toISOString(),
+            resettable: false,
+          },
+          ...snap.inventoryHistory.map((entry) =>
+            resetIds.has(entry.id) ? { ...entry, resettable: false } : entry,
+          ),
+        ];
+
+        hooks.onUiAction({
+          kind: 'inventory_reset_restock',
+          itemId: target.id,
+        });
+
+        hooks.onStep(
+          {
+            toolCallId: callId,
+            toolName: 'resetProductRestock',
+            label: `Reset restock on ${target.name} (-${String(reverted)} ${target.unit})`,
+            state: 'result',
+            summary: `Stock reverted from ${String(prevQty)} → ${String(nextQty)} ${target.unit}`,
+          },
+          badge(`Reset restock · ${target.name}`, 'amber'),
+        );
+
+        return {
+          ok: true as const,
+          product: target.name,
+          revertedQuantity: reverted,
+          previousQuantity: prevQty,
+          resultingQuantity: nextQty,
+          unit: target.unit,
+        };
+      },
+    }),
+
+    deleteInventoryProduct: tool({
+      description:
+        'Delete a product from Inventory and the POS catalog. Pass confirmed=true ONLY after the user explicitly confirms deleting that product; otherwise pass confirmed=false to inspect the product and request confirmation.',
+      inputSchema: z.object({
+        productQuery: z.string().min(1),
+        confirmed: z.boolean().optional(),
+      }),
+      execute: ({ productQuery, confirmed = false }) => {
+        const callId = nextId('deleteInventoryProduct');
+        const found = findProduct(snap.inventory, productQuery);
+        const target = found.exact ?? found.matches[0];
+        if (target === undefined) {
+          hooks.onStep({
+            toolCallId: callId,
+            toolName: 'deleteInventoryProduct',
+            label: `Product "${productQuery}" not found`,
+            state: 'result',
+            summary: 'No matching Inventory product',
+          });
+          return { ok: false as const, message: `No product matched "${productQuery}".` };
+        }
+
+        if (!confirmed) {
+          hooks.onStep({
+            toolCallId: callId,
+            toolName: 'deleteInventoryProduct',
+            label: `Prepared deletion check for ${target.name}`,
+            state: 'result',
+            summary: `Awaiting confirmation (${String(target.quantity)} ${target.unit} in stock at ${usd(target.priceCents)})`,
+          });
+          return {
+            ok: true as const,
+            needsConfirmation: true as const,
+            product: target.name,
+            category: target.category,
+            quantity: target.quantity,
+            unit: target.unit,
+            price: usd(target.priceCents),
+            message: `Confirm before deleting "${target.name}" (${String(target.quantity)} ${target.unit} on hand).`,
+          };
+        }
+
+        snap.inventory = snap.inventory.filter((item) => item.id !== target.id);
+        snap.inventoryHistory = snap.inventoryHistory.filter((entry) => entry.itemId !== target.id);
+        snap.posCartLines = snap.posCartLines.filter((line) => line.itemId !== target.id);
+        recalcCart();
+
+        hooks.onUiAction({
+          kind: 'inventory_delete_product',
+          itemId: target.id,
+        });
+
+        hooks.onStep(
+          {
+            toolCallId: callId,
+            toolName: 'deleteInventoryProduct',
+            label: `Deleted "${target.name}" from Inventory`,
+            state: 'result',
+            summary: `Removed ${target.name} (${target.category}) from Inventory & POS`,
+          },
+          badge(`Deleted ${target.name}`, 'rose'),
+        );
+
+        return {
+          ok: true as const,
+          needsConfirmation: false as const,
+          deleted: target.name,
+          category: target.category,
         };
       },
     }),
@@ -921,6 +1261,272 @@ export function createPersonalAgentTools(initialSnapshot: AgentAppSnapshot, hook
           badge(`Moved "${found.title}"`, 'blue'),
         );
         return { ok: true, moved: found.title, status };
+      },
+    }),
+
+    rememberBusinessFact: tool({
+      description:
+        'Persist a critical fact about the business, owner preferences, supplier schedules, policies, or kitchen SOPs into the embedded Relate by Neo4j knowledge graph (./data/memory.rl). Automatically supersedes any older open fact in the same slot with [:SUPERSEDES] provenance.',
+      inputSchema: z.object({
+        slot: z
+          .string()
+          .min(1)
+          .describe(
+            'Semantic slot key, e.g. "owner/report-style", "supplier/primary-protein", "policy/refund-limit", "kitchen/prep-par".',
+          ),
+        text: z.string().min(1).describe('Complete factual statement to remember across shifts.'),
+        topic: memoryTopicSchema.optional(),
+      }),
+      execute: async ({ slot, text, topic = 'BusinessProfile' }) => {
+        const callId = nextId('rememberBusinessFact');
+        if (relateMemory === undefined) {
+          return { ok: false as const, message: 'Relate memory graph is unavailable.' };
+        }
+        const res = await relateMemory.executeCommand({
+          kind: 'remember_fact',
+          slot,
+          text,
+          topic,
+          loggedBy: snap.ownerName,
+        });
+        const superseded = res.matchedFacts[0]?.supersededText ?? null;
+        hooks.onStep(
+          {
+            toolCallId: callId,
+            toolName: 'rememberBusinessFact',
+            label: `Saved fact to Relate graph (${slot})`,
+            state: 'result',
+            summary:
+              superseded !== null
+                ? `Superseded prior fact in slot "${slot}" (${String(res.briefing.stats.nodeCount)} nodes · ${String(res.briefing.stats.relationshipCount)} rels)`
+                : `Stored under ${topic} (${String(res.briefing.stats.nodeCount)} nodes · ${String(res.briefing.stats.relationshipCount)} rels)`,
+            details:
+              superseded !== null
+                ? [`New: ${text}`, `Superseded [:SUPERSEDES]: ${superseded}`]
+                : [`Fact: ${text}`],
+          },
+          badge(`Relate · Saved ${topic}`, 'lime'),
+        );
+        return {
+          ok: true as const,
+          slot,
+          text,
+          topic,
+          supersededText: superseded,
+          graphNodes: res.briefing.stats.nodeCount,
+          graphRelationships: res.briefing.stats.relationshipCount,
+        };
+      },
+    }),
+
+    recallConnectedMemory: tool({
+      description:
+        'Query the embedded Relate by Neo4j knowledge graph (./data/memory.rl) across connected :Fact, :Note, :Reminder, :Guest, :Supplier, and :Topic nodes using full-text search and multi-hop Cypher traversal, or omit query to load the full connected shift briefing.',
+      inputSchema: z.object({
+        query: z
+          .string()
+          .optional()
+          .describe(
+            'Optional guest name, supplier, topic, or keyword (e.g. "Sarah Jenkins", "Oatside", "allergy", "supplier"). Omit for full shift & business briefing.',
+          ),
+      }),
+      execute: async ({ query }) => {
+        const callId = nextId('recallConnectedMemory');
+        if (relateMemory === undefined) {
+          return { ok: false as const, message: 'Relate memory graph is unavailable.' };
+        }
+        const cleanQuery = query?.trim() ?? '';
+        const res =
+          cleanQuery !== ''
+            ? await relateMemory.executeCommand({ kind: 'search_memory', query: cleanQuery })
+            : await relateMemory.executeCommand({ kind: 'get_briefing' });
+
+        const details: string[] = [];
+        for (const f of (cleanQuery !== '' ? res.matchedFacts : res.briefing.facts).slice(0, 3)) {
+          details.push(`[Fact · ${f.slot}] ${f.text}`);
+        }
+        for (const g of (cleanQuery !== '' ? res.matchedGuests : res.briefing.guests).slice(0, 2)) {
+          details.push(`[Guest · ${g.name}] Allergies: ${g.allergies} | Prefs: ${g.preferences}`);
+        }
+        for (const r of (
+          cleanQuery !== '' ? res.matchedReminders : res.briefing.openReminders
+        ).slice(0, 2)) {
+          details.push(`[Reminder · ${r.dueText}] ${r.text}`);
+        }
+
+        hooks.onStep(
+          {
+            toolCallId: callId,
+            toolName: 'recallConnectedMemory',
+            label:
+              cleanQuery !== ''
+                ? `Traversed Relate graph for "${cleanQuery}"`
+                : 'Loaded connected Relate shift & business briefing',
+            state: 'result',
+            summary: `${String(res.briefing.stats.nodeCount)} nodes · ${String(res.briefing.stats.relationshipCount)} relationships in ./data/memory.rl`,
+            details,
+          },
+          badge(
+            cleanQuery !== '' ? `Relate · "${cleanQuery}"` : 'Relate · Briefing',
+            'blue',
+          ),
+        );
+
+        return {
+          ok: true as const,
+          summary: res.summary,
+          stats: res.briefing.stats,
+          facts: cleanQuery !== '' ? res.matchedFacts : res.briefing.facts,
+          openReminders:
+            cleanQuery !== '' ? res.matchedReminders : res.briefing.openReminders,
+          notes: cleanQuery !== '' ? res.matchedNotes : res.briefing.recentNotes,
+          guests: cleanQuery !== '' ? res.matchedGuests : res.briefing.guests,
+          suppliers: cleanQuery !== '' ? res.matchedSuppliers : res.briefing.suppliers,
+        };
+      },
+    }),
+
+    logShiftNote: tool({
+      description:
+        'Log a shift handoff note, vendor delivery issue, or equipment warning in Relate (./data/memory.rl), connecting (:Staff)-[:LOGGED]->(:Note)-[:ABOUT]->(:Topic), optional [:MENTIONS] to :Supplier/:Guest, and optional [:TRIGGERS] follow-up :Reminder.',
+      inputSchema: z.object({
+        text: z.string().min(1),
+        topic: memoryTopicSchema.optional(),
+        severity: z.enum(['info', 'warning', 'urgent']).optional(),
+        supplierName: z.string().optional(),
+        guestName: z.string().optional(),
+        followUpReminderText: z.string().optional(),
+        followUpDueText: z.string().optional(),
+      }),
+      execute: async ({
+        text,
+        topic = 'FrontOfHouse',
+        severity = 'info',
+        supplierName,
+        guestName,
+        followUpReminderText,
+        followUpDueText,
+      }) => {
+        const callId = nextId('logShiftNote');
+        if (relateMemory === undefined) {
+          return { ok: false as const, message: 'Relate memory graph is unavailable.' };
+        }
+        const res = await relateMemory.executeCommand({
+          kind: 'log_note',
+          text,
+          topic,
+          severity,
+          loggedBy: snap.ownerName,
+          ...(supplierName !== undefined ? { supplierName } : {}),
+          ...(guestName !== undefined ? { guestName } : {}),
+          ...(followUpReminderText !== undefined ? { followUpReminderText } : {}),
+          ...(followUpDueText !== undefined ? { followUpDueText } : {}),
+        });
+        hooks.onStep(
+          {
+            toolCallId: callId,
+            toolName: 'logShiftNote',
+            label: `Logged shift note in Relate (${topic})`,
+            state: 'result',
+            summary: res.summary,
+          },
+          badge(`Relate Note · ${topic}`, 'lime'),
+        );
+        return { ok: true as const, summary: res.summary, note: res.matchedNotes[0] };
+      },
+    }),
+
+    manageMemoryReminders: tool({
+      description:
+        'Create a connected shift :Reminder or mark an open :Reminder completed in Relate (./data/memory.rl).',
+      inputSchema: z.object({
+        action: z.enum(['create', 'complete']),
+        textOrQuery: z.string().min(1),
+        topic: memoryTopicSchema.optional(),
+        dueText: z.string().optional(),
+        priority: z.enum(['high', 'medium', 'low']).optional(),
+      }),
+      execute: async ({
+        action,
+        textOrQuery,
+        topic = 'FrontOfHouse',
+        dueText,
+        priority = 'medium',
+      }) => {
+        const callId = nextId('manageMemoryReminders');
+        if (relateMemory === undefined) {
+          return { ok: false as const, message: 'Relate memory graph is unavailable.' };
+        }
+        const res =
+          action === 'create'
+            ? await relateMemory.executeCommand({
+                kind: 'create_reminder',
+                text: textOrQuery,
+                topic,
+                ...(dueText !== undefined ? { dueText } : {}),
+                priority,
+                assignedTo: snap.ownerName,
+                loggedBy: snap.ownerName,
+              })
+            : await relateMemory.executeCommand({
+                kind: 'complete_reminder',
+                query: textOrQuery,
+              });
+
+        hooks.onStep(
+          {
+            toolCallId: callId,
+            toolName: 'manageMemoryReminders',
+            label:
+              action === 'create'
+                ? `Created Relate reminder (${dueText ?? 'Next shift'})`
+                : `Completed Relate reminder matching "${textOrQuery}"`,
+            state: 'result',
+            summary: res.summary,
+          },
+          badge(
+            action === 'create' ? 'Relate · Reminder Added' : 'Relate · Reminder Done',
+            res.ok ? 'lime' : 'amber',
+          ),
+        );
+        return { ok: res.ok, summary: res.summary, openReminders: res.briefing.openReminders };
+      },
+    }),
+
+    upsertGuestMemory: tool({
+      description:
+        'Save or update a regular or VIP guest profile (:Guest) in Relate (./data/memory.rl), capturing allergies, seating/drink preferences, VIP tier, and service recovery context across shifts.',
+      inputSchema: z.object({
+        name: z.string().min(1),
+        allergies: z.string().optional(),
+        preferences: z.string().optional(),
+        vipTier: z.enum(['regular', 'vip', 'owner_circle']).optional(),
+        recoveryContext: z.string().optional(),
+      }),
+      execute: async ({ name, allergies, preferences, vipTier, recoveryContext }) => {
+        const callId = nextId('upsertGuestMemory');
+        if (relateMemory === undefined) {
+          return { ok: false as const, message: 'Relate memory graph is unavailable.' };
+        }
+        const res = await relateMemory.executeCommand({
+          kind: 'upsert_guest',
+          name,
+          ...(allergies !== undefined ? { allergies } : {}),
+          ...(preferences !== undefined ? { preferences } : {}),
+          ...(vipTier !== undefined ? { vipTier } : {}),
+          ...(recoveryContext !== undefined ? { recoveryContext } : {}),
+        });
+        hooks.onStep(
+          {
+            toolCallId: callId,
+            toolName: 'upsertGuestMemory',
+            label: `Updated Guest node "${name}" in Relate`,
+            state: 'result',
+            summary: res.summary,
+          },
+          badge(`Relate Guest · ${name}`, 'lime'),
+        );
+        return { ok: true as const, summary: res.summary, guest: res.matchedGuests[0] };
       },
     }),
   };

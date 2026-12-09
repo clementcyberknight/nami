@@ -1,7 +1,11 @@
 import { createRendererLogger } from '@/lib/logger';
 import {
   handleInventoryAddProduct,
+  handleInventoryDeleteProduct,
+  handleInventoryGetProductHistory,
   handleInventoryGetSummary,
+  handleInventoryResetRestock,
+  handleInventoryRestockProduct,
 } from './handlers/inventoryHandlers';
 import {
   handleGetDashboardSummary,
@@ -75,6 +79,10 @@ const TOOL_REGISTRY: Readonly<Record<MayaToolName, AgentToolHandler>> = {
   pos_set_tax_rate: handlePosSetTaxRate,
   inventory_get_summary: handleInventoryGetSummary,
   inventory_add_product: handleInventoryAddProduct,
+  inventory_restock_product: handleInventoryRestockProduct,
+  inventory_get_product_history: handleInventoryGetProductHistory,
+  inventory_reset_restock: handleInventoryResetRestock,
+  inventory_delete_product: handleInventoryDeleteProduct,
   sales_query_records: handleSalesQueryRecords,
   sales_refund_order: handleSalesRefundOrder,
   tasks_list: handleTasksList,

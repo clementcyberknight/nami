@@ -66,8 +66,26 @@ function startApp(): void {
       );
       const coreSupervisor = createCoreSupervisor(
         aiSettingsStore,
+        paths.relateMemoryPath,
         createLogger('core-supervisor'),
       );
+
+      // Sync existing onboarding owner & business profile into Relate ./data/memory.rl on boot
+      onboardingStore
+        .load()
+        .then((existing) => {
+          if (existing === null) return;
+          return coreSupervisor.executeMemoryCommand({
+            kind: 'sync_owner_business',
+            businessName: existing.businessName,
+            ownerName: existing.ownerName,
+            revenueRange: existing.revenueBand,
+            teamSize: existing.teamSizeBand,
+          });
+        })
+        .catch((err: unknown) => {
+          logger.warn('Initial Relate onboarding profile sync skipped', describeError(err));
+        });
       const voiceSettingsStore = createVoiceSettingsStore(
         paths.voiceSettingsPath,
         createLogger('voice-settings'),

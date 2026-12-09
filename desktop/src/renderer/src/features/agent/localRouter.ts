@@ -10,7 +10,8 @@ export interface LocalTurnResult {
 type PendingConfirmation =
   | { readonly kind: 'complete_sale' }
   | { readonly kind: 'close_shift' }
-  | { readonly kind: 'refund_order'; readonly orderNumber: string; readonly restock: boolean };
+  | { readonly kind: 'refund_order'; readonly orderNumber: string; readonly restock: boolean }
+  | { readonly kind: 'delete_product'; readonly query: string };
 
 type ToolRunner = (name: string, args: Record<string, unknown>) => AgentToolExecutionResult;
 
@@ -40,6 +41,42 @@ const matchCandidateChoice: IntentMatcher = ({ ctx, text, run }) => {
   const choice = parseCandidateSelection(text);
   if (choice === null || ctx.pendingCandidates.length === 0) return null;
   return run('pos_add_item', { candidate_number: choice, quantity: 1 }).message;
+};
+
+const matchConnectedMemory: IntentMatcher = ({ ctx, text, lower }) => {
+  const briefing = ctx.memoryBriefing;
+  if (briefing === null || briefing === undefined) return null;
+
+  if (
+    /\b(?:shift\s+briefing|handoff\s+briefing|connected\s+memory|what\s+do\s+you\s+remember|memory\s+graph|relate\s+graph)\b/i.test(
+      lower,
+    )
+  ) {
+    const topFact = briefing.facts[0]?.text ?? 'No custom business facts stored yet.';
+    const topRem = briefing.openReminders[0]?.text ?? 'No open shift reminders.';
+    const topGuest =
+      briefing.guests[0] !== undefined
+        ? `${briefing.guests[0].name} (${briefing.guests[0].allergies})`
+        : 'No VIP guest alerts.';
+    return `Connected Relate memory (${String(briefing.stats.nodeCount)} nodes, ${String(briefing.stats.relationshipCount)} relationships): ${topFact} Open reminder: ${topRem} Guest alert: ${topGuest}`;
+  }
+
+  const whoMatch =
+    /\b(?:who\s+is|guest\s+memory\s+for|allergies?\s+for|preferences?\s+for)\s+([a-z][a-z0-9\s'-]+?)[?.!]*$/i.exec(
+      text,
+    );
+  if (whoMatch?.[1] !== undefined) {
+    const needle = whoMatch[1].trim().toLowerCase();
+    const guest = briefing.guests.find((g) => g.name.toLowerCase().includes(needle));
+    if (guest !== undefined) {
+      return `${guest.name} (${guest.vipTier}): Allergies — ${guest.allergies}. Preferences — ${guest.preferences}.`;
+    }
+    const supplier = briefing.suppliers.find((s) => s.name.toLowerCase().includes(needle));
+    if (supplier !== undefined) {
+      return `${supplier.name} (${supplier.category}): ${supplier.schedule}. ${supplier.notes}`;
+    }
+  }
+  return null;
 };
 
 const matchNavigation: IntentMatcher = ({ ctx, text, lower, run }) => {
@@ -117,7 +154,7 @@ const matchSalesAndRefunds: IntentMatcher = ({ text, lower, run, setPending }) =
   }).message;
 };
 
-const matchInventory: IntentMatcher = ({ text, lower, run }) => {
+const matchInventory: IntentMatcher = ({ ctx, text, lower, run, setPending }) => {
   const addMatch =
     /\b(?:add|create|enter|new)\s+(?:inventory\s+|new\s+)?(?:product|stock|item)\s+(?:(\d+)\s+)?([a-z0-9][a-z0-9\s'-]+?)(?:\s+in\s+([a-z]+))?\s+(?:at|for|price)\s+\$?(\d+(?:\.\d+)?)/i.exec(
       text,
@@ -132,6 +169,68 @@ const matchInventory: IntentMatcher = ({ text, lower, run }) => {
       quantity: addMatch[1] !== undefined ? Number(addMatch[1]) : 25,
     }).message;
   }
+
+  const resetMatch =
+    /\b(?:reset|undo|revert)\s+restocks?(?:\s+(?:for|on|of))?\s+(.+?)[?.!]*$/i.exec(text);
+  if (resetMatch?.[1] !== undefined) {
+    return run('inventory_reset_restock', { query: resetMatch[1].trim() }).message;
+  }
+
+  const historyMatch =
+    /\b(?:history|movements?|ledger|restock\s+history)\s+(?:for|of|on)\s+(.+?)[?.!]*$/i.exec(
+      text,
+    ) ??
+    /\b(?:view|show|open|check)\s+(.+?)\s+(?:stock\s+|product\s+|restock\s+)?history[?.!]*$/i.exec(
+      text,
+    );
+  if (historyMatch?.[1] !== undefined) {
+    const prodQuery = historyMatch[1].replace(/^(?:product|stock|the)\s+/i, '').trim();
+    return run('inventory_get_product_history', {
+      query: prodQuery,
+      open_modal: /\b(?:open|view|show)\b/.test(lower),
+    }).message;
+  }
+
+  const restockQtyFirst =
+    /\brestock\s+(\d+)\s+(?:units?\s+of\s+|pcs?\s+of\s+)?([a-z0-9][a-z0-9\s'-]+?)[?.!]*$/i.exec(
+      text,
+    );
+  const restockNameFirst =
+    /\brestock\s+([a-z0-9][a-z0-9\s'-]+?)\s+(?:by|with|\+)\s*(\d+)(?:\s+[a-z]+)?[?.!]*$/i.exec(
+      text,
+    );
+  if (
+    (restockQtyFirst?.[1] !== undefined && restockQtyFirst[2] !== undefined) ||
+    (restockNameFirst?.[1] !== undefined && restockNameFirst[2] !== undefined)
+  ) {
+    const qty =
+      restockQtyFirst?.[1] !== undefined
+        ? Number(restockQtyFirst[1])
+        : Number(restockNameFirst?.[2] ?? 0);
+    const prodQuery = (restockQtyFirst?.[2] ?? restockNameFirst?.[1] ?? '').trim();
+    return run('inventory_restock_product', { query: prodQuery, quantity: qty }).message;
+  }
+
+  const deleteMatch =
+    /\b(?:delete|remove)\s+(?:product\s+|item\s+)?["']?([a-z0-9][a-z0-9\s'-]+?)["']?(?:\s+from\s+(?:the\s+)?inventory)?[?.!]*$/i.exec(
+      text,
+    );
+  if (
+    deleteMatch?.[1] !== undefined &&
+    !/\b(?:cart|order|task|chat)\b/i.test(lower) &&
+    (/\binventory\b|\bproduct\b/i.test(lower) ||
+      ctx.inventory.items.some((item) =>
+        item.name.toLowerCase().includes(deleteMatch[1]?.trim().toLowerCase() ?? ''),
+      ))
+  ) {
+    const prodQuery = deleteMatch[1].replace(/\s+from\s+(?:the\s+)?inventory$/i, '').trim();
+    const res = run('inventory_delete_product', { query: prodQuery, confirmed: false });
+    if (res.ok && res.payload.needsConfirmation === true) {
+      setPending({ kind: 'delete_product', query: prodQuery });
+    }
+    return res.message;
+  }
+
   if (!/\b(?:inventory|in\s+stock|low\s+stock|out\s+of\s+stock|expir)\b/i.test(lower)) return null;
   const alertFilter = /\bout\s+of\s+stock\b/.test(lower) ? 'out' : /\blow\b/.test(lower) ? 'low' : /\bexpir/.test(lower) ? 'expiring' : 'all';
   return run('inventory_get_summary', {
@@ -230,6 +329,7 @@ const matchPosCartAndSearch: IntentMatcher = ({ text, run }) => {
 
 const INTENT_PIPELINE: readonly IntentMatcher[] = [
   matchCandidateChoice,
+  matchConnectedMemory,
   matchNavigation,
   matchDashboardSummary,
   matchShiftAndTax,
@@ -266,11 +366,13 @@ export class LocalAgentSession {
             ? run('pos_complete_sale', { confirmed: true })
             : pending.kind === 'close_shift'
               ? run('pos_close_shift', { confirmed: true })
-              : run('sales_refund_order', {
-                  order_number: pending.orderNumber,
-                  restock: pending.restock,
-                  confirmed: true,
-                });
+              : pending.kind === 'delete_product'
+                ? run('inventory_delete_product', { query: pending.query, confirmed: true })
+                : run('sales_refund_order', {
+                    order_number: pending.orderNumber,
+                    restock: pending.restock,
+                    confirmed: true,
+                  });
         return { reply: res.message, badges };
       }
       if (NO_PATTERN.test(text)) {

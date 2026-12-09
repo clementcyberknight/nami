@@ -1,14 +1,24 @@
+import { basename, join, resolve } from 'node:path';
 import {
   mainToCoreMessageSchema,
   type CoreToMainMessage,
   type MainToCoreMessage,
 } from '@pos/shared/aiAgent';
+import { ingestConversationTurnMemory } from './ai/memoryManager';
 import { runPersonalAgentTurn } from './ai/personalAgent';
 import { createCoreLogger, describeCoreError } from './logger';
+import { RelateMemoryClient } from './memory/relateClient';
 
 interface ParentPortLike {
   on(event: 'message', listener: (messageEvent: { data: unknown }) => void): void;
   postMessage(message: CoreToMainMessage): void;
+}
+
+function resolveDefaultMemoryPath(cwd: string): string {
+  const envPath = process.env.RELATE_MEMORY_PATH?.trim() ?? '';
+  if (envPath !== '') return envPath;
+  const repoRoot = basename(cwd).toLowerCase() === 'desktop' ? resolve(cwd, '..') : resolve(cwd);
+  return join(repoRoot, 'data', 'memory.rl');
 }
 
 function resolveParentPort(): ParentPortLike | null {
@@ -31,6 +41,33 @@ function resolveParentPort(): ParentPortLike | null {
 }
 
 const logger = createCoreLogger('bootstrap');
+const memoryPath = resolveDefaultMemoryPath(process.cwd());
+
+// CLI seed mode (`npm run seed`): initializes ./data/memory.rl, prints stats JSON, and exits cleanly.
+if (process.argv.includes('--seed')) {
+  const client = new RelateMemoryClient(memoryPath);
+  const briefing = client.getBriefing();
+  client.close();
+  process.stdout.write(
+    `${JSON.stringify(
+      {
+        storePath: briefing.stats.storePath,
+        mode: briefing.stats.mode,
+        nodeCount: briefing.stats.nodeCount,
+        relationshipCount: briefing.stats.relationshipCount,
+        activeFactCount: briefing.stats.activeFactCount,
+        openReminderCount: briefing.stats.openReminderCount,
+        guestCount: briefing.stats.guestCount,
+        noteCount: briefing.stats.noteCount,
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  process.exit(0);
+}
+
+const relateMemory = new RelateMemoryClient(memoryPath);
 const activeAborts = new Map<string, AbortController>();
 const parentPort = resolveParentPort();
 
@@ -48,6 +85,7 @@ function handleMainMessage(msg: MainToCoreMessage): void {
       runPersonalAgentTurn({
         input: msg.input,
         config: msg.resolvedConfig,
+        relateMemory,
         abortSignal: controller.signal,
         emit: (event) => {
           sendToMain({ type: 'stream_event', event });
@@ -79,11 +117,50 @@ function handleMainMessage(msg: MainToCoreMessage): void {
       return;
     }
 
+    case 'memory_command': {
+      const execPromise =
+        msg.command.kind === 'ingest_turn'
+          ? ingestConversationTurnMemory({
+              relateMemory,
+              ...(msg.resolvedConfig !== undefined ? { config: msg.resolvedConfig } : {}),
+              source: msg.command.source,
+              userText: msg.command.userText,
+              assistantText: msg.command.assistantText,
+              ...(msg.command.ownerName !== undefined ? { ownerName: msg.command.ownerName } : {}),
+              ...(msg.command.businessName !== undefined
+                ? { businessName: msg.command.businessName }
+                : {}),
+              ...(msg.command.hadExplicitMemoryToolCall !== undefined
+                ? { hadExplicitMemoryToolCall: msg.command.hadExplicitMemoryToolCall }
+                : {}),
+            })
+          : relateMemory.executeCommand(msg.command);
+
+      execPromise
+        .then((result) => {
+          sendToMain({
+            type: 'memory_result',
+            requestId: msg.requestId,
+            result,
+          });
+        })
+        .catch((err: unknown) => {
+          logger.error('Relate memory command failed', describeCoreError(err));
+          sendToMain({
+            type: 'memory_error',
+            requestId: msg.requestId,
+            message: err instanceof Error ? err.message : 'Relate graph command failed',
+          });
+        });
+      return;
+    }
+
     case 'shutdown': {
       for (const controller of activeAborts.values()) {
         controller.abort();
       }
       activeAborts.clear();
+      relateMemory.close();
       sendToMain({ type: 'shutdown_ack' });
       process.exit(0);
     }
@@ -100,5 +177,5 @@ if (parentPort !== null) {
     handleMainMessage(parsed.data);
   });
   sendToMain({ type: 'ready' });
-  logger.info('Core utilityProcess ready');
+  logger.info('Core utilityProcess ready', { memoryPath });
 }

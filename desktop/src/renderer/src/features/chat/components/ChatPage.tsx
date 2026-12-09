@@ -27,6 +27,7 @@ const SUGGESTION_PILLS: readonly {
   readonly label: string;
   readonly prompt: string;
 }[] = [
+  { label: 'Shift & business memory', prompt: 'Give me my connected shift briefing and what you remember about my business' },
   { label: "Today's store sales", prompt: "What are today's store sales?" },
   { label: 'Chart sales by category', prompt: 'Show a bar chart of sales by category' },
   { label: 'Pie chart by payment', prompt: 'Show a pie chart of sales by payment method' },
@@ -104,7 +105,7 @@ function PromptComposer({
       >
         <div className="flex flex-col gap-1.5 px-3.5 pt-3 pb-2.5">
           <TextField
-            aria-label="Ask Maya AI"
+            aria-label="Ask Maya"
             value={draft}
             onChange={onChangeDraft}
             className="w-full"
@@ -190,20 +191,11 @@ function PromptComposer({
 
 function SuggestionPillsRow({
   onPick,
-  wrap,
 }: {
   readonly onPick: (prompt: string) => void;
-  readonly wrap: boolean;
 }) {
   return (
-    <div
-      className={cx(
-        'flex items-center gap-2',
-        wrap
-          ? 'flex-wrap'
-          : 'overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-      )}
-    >
+    <div className="flex w-full flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {SUGGESTION_PILLS.map((pill) => (
         <button
           key={pill.label}
@@ -212,7 +204,7 @@ function SuggestionPillsRow({
             onPick(pill.prompt);
           }}
           className={cx(
-            'shrink-0 cursor-pointer rounded-full border border-border-button-default bg-background-primary-default px-3.5 py-1.5 text-caption-1-medium text-text-secondary outline-none',
+            'shrink-0 cursor-pointer whitespace-nowrap rounded-full border border-border-button-default bg-background-primary-default px-3.5 py-1.5 text-caption-1-medium text-text-secondary outline-none',
             'transition-colors duration-150 hover:border-border-button-hover hover:bg-background-secondary-default hover:text-text-primary',
             'focus-visible:ring-2 focus-visible:ring-border-focus-ring',
           )}
@@ -351,13 +343,12 @@ export function ChatPage() {
               Hi {firstName}
             </h2>
             <p className="text-headline-regular text-text-secondary">
-              I&apos;m Maya AI. I&apos;ll help you manage {businessName} across POS, sales,
+              I&apos;m Maya. I&apos;ll help you manage {businessName} across POS, sales,
               inventory, charts, and shift tasks. Let me know what you need.
             </p>
           </div>
 
           <SuggestionPillsRow
-            wrap
             onPick={(prompt) => {
               void submitPrompt(prompt);
             }}
@@ -409,7 +400,6 @@ export function ChatPage() {
         <div className="mx-auto flex w-full max-w-[680px] flex-col gap-2.5">
           {draft.trim() === '' && !isChatThinking && (
             <SuggestionPillsRow
-              wrap={false}
               onPick={(prompt) => {
                 void submitPrompt(prompt);
               }}
@@ -437,7 +427,7 @@ export function ChatPage() {
           />
 
           <p className="text-center text-caption-2-regular text-text-tertiary">
-            Maya AI can make mistakes. Verify critical store numbers.
+            Maya can make mistakes. Verify critical store numbers.
           </p>
         </div>
       </div>

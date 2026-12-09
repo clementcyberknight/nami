@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { InventoryItem, NewInventoryItem } from '@/features/inventory/types';
+import type {
+  InventoryHistoryEntry,
+  InventoryItem,
+  NewInventoryItem,
+} from '@/features/inventory/types';
 import {
   addProductQuantityToLines,
   calculateOrderTotals,
@@ -67,6 +71,18 @@ function createHarness() {
       imageUrl: null,
     },
   ];
+  let history: InventoryHistoryEntry[] = items.map((it) => ({
+    id: `hist-init-${it.id}`,
+    itemId: it.id,
+    kind: 'initial',
+    quantityDelta: it.quantity,
+    previousQuantity: 0,
+    resultingQuantity: it.quantity,
+    note: 'Opening inventory count',
+    createdAt: '2026-12-09T09:00:00.000Z',
+    resettable: false,
+  }));
+  let historyModalItemId: string | null = null;
 
   let taxRateBps = 800;
   let activeShift: { id: string; openedAt: string; openingCashCents: number; salesIds: string[] } | null = {
@@ -141,8 +157,101 @@ function createHarness() {
       get items() {
         return items;
       },
+      get history() {
+        return history;
+      },
+      get historyModalItemId() {
+        return historyModalItemId;
+      },
+      setHistoryModalItemId: (id) => {
+        historyModalItemId = id;
+      },
+      getItemHistory: (itemId) => history.filter((e) => e.itemId === itemId),
       addItem: (item: NewInventoryItem) => {
-        items = [{ ...item, id: `i${String(items.length + 1)}` }, ...items];
+        const id = `i${String(items.length + 1)}`;
+        items = [{ ...item, id }, ...items];
+        history = [
+          {
+            id: `hist-${String(history.length + 1)}`,
+            itemId: id,
+            kind: 'initial',
+            quantityDelta: item.quantity,
+            previousQuantity: 0,
+            resultingQuantity: item.quantity,
+            note: 'Product created',
+            createdAt: '2026-12-09T12:00:00.000Z',
+            resettable: false,
+          },
+          ...history,
+        ];
+      },
+      restockItem: (input) => {
+        const target = items.find((it) => it.id === input.itemId);
+        if (target === undefined || input.quantity <= 0) return false;
+        const nextQty = target.quantity + input.quantity;
+        items = items.map((it) => (it.id === target.id ? { ...it, quantity: nextQty } : it));
+        history = [
+          {
+            id: `hist-${String(history.length + 1)}`,
+            itemId: target.id,
+            kind: 'restock',
+            quantityDelta: input.quantity,
+            previousQuantity: target.quantity,
+            resultingQuantity: nextQty,
+            note: input.note ?? 'Stock replenishment',
+            createdAt: '2026-12-09T12:05:00.000Z',
+            resettable: true,
+          },
+          ...history,
+        ];
+        return true;
+      },
+      resetRestock: (itemId, entryId) => {
+        const target = items.find((it) => it.id === itemId);
+        if (target === undefined) {
+          return { ok: false, revertedQuantity: 0, resultingQuantity: 0, reason: 'Not found' };
+        }
+        const active = history.filter(
+          (e) =>
+            e.itemId === itemId &&
+            e.kind === 'restock' &&
+            e.resettable &&
+            (entryId === undefined || e.id === entryId),
+        );
+        if (active.length === 0) {
+          return {
+            ok: false,
+            revertedQuantity: 0,
+            resultingQuantity: target.quantity,
+            reason: `No active restock entries to reset for ${target.name}.`,
+          };
+        }
+        const revertSum = active.reduce((s, e) => s + e.quantityDelta, 0);
+        const nextQty = Math.max(0, target.quantity - revertSum);
+        const reverted = target.quantity - nextQty;
+        const ids = new Set(active.map((e) => e.id));
+        items = items.map((it) => (it.id === target.id ? { ...it, quantity: nextQty } : it));
+        history = [
+          {
+            id: `hist-${String(history.length + 1)}`,
+            itemId: target.id,
+            kind: 'restock_reset',
+            quantityDelta: -reverted,
+            previousQuantity: target.quantity,
+            resultingQuantity: nextQty,
+            note: 'Reset restock',
+            createdAt: '2026-12-09T12:10:00.000Z',
+            resettable: false,
+          },
+          ...history.map((e) => (ids.has(e.id) ? { ...e, resettable: false } : e)),
+        ];
+        return { ok: true, revertedQuantity: reverted, resultingQuantity: nextQty };
+      },
+      deleteItem: (itemId) => {
+        const before = items.length;
+        items = items.filter((it) => it.id !== itemId);
+        history = history.filter((e) => e.itemId !== itemId);
+        return items.length < before;
       },
       deductStock: (deductions) => {
         for (const d of deductions) {
@@ -537,5 +646,43 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
     expect(nextSaleTurn.reply).toContain('ready for the next sale');
     expect(harness.getController().posCart.lastReceipt).toBeNull();
     expect(harness.getController().posCart.receiptModalOpen).toBe(false);
+  });
+
+  it('restocks products, views product history, resets restock, and deletes products with confirmation', () => {
+    const harness = createHarness();
+    const local = new LocalAgentSession();
+
+    const restockTurn = local.runTurn(
+      harness.getController(),
+      'Restock 15 Grilled Chicken Bowls',
+    );
+    expect(restockTurn.reply).toContain('+15 bowls');
+    expect(harness.getState().items.find((i) => i.id === 'i1')?.quantity).toBe(35);
+
+    const historyTurn = local.runTurn(
+      harness.getController(),
+      'Show history of Grilled Chicken Bowl',
+    );
+    expect(historyTurn.reply).toContain('35 bowls');
+    expect(historyTurn.reply).toContain('+15 bowls active restocked');
+    expect(harness.getController().inventory.historyModalItemId).toBe('i1');
+
+    const resetTurn = local.runTurn(
+      harness.getController(),
+      'Reset restock for Grilled Chicken Bowl',
+    );
+    expect(resetTurn.reply).toContain('-15 bowls');
+    expect(harness.getState().items.find((i) => i.id === 'i1')?.quantity).toBe(20);
+
+    const askDelete = local.runTurn(
+      harness.getController(),
+      'Delete Iced Matcha Latte from inventory',
+    );
+    expect(askDelete.reply).toContain('Please confirm deleting');
+    expect(harness.getState().items.some((i) => i.id === 'i3')).toBe(true);
+
+    const confirmDelete = local.runTurn(harness.getController(), 'Yes');
+    expect(confirmDelete.reply).toContain('Deleted "Iced Matcha Latte"');
+    expect(harness.getState().items.some((i) => i.id === 'i3')).toBe(false);
   });
 });

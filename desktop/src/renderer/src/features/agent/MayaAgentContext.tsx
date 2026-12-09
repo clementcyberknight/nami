@@ -14,9 +14,11 @@ import type {
   SaveAiSdkSettingsInput,
 } from '@pos/shared/aiAgent';
 import type { ChatToolBadge } from '@pos/shared/chat';
+import type { MemoryBriefing, MemoryCommand, MemoryCommandResult } from '@pos/shared/memory';
 import type { Result } from '@pos/shared/result';
 import type { SaveVoiceAgentSettingsInput, VoiceAgentSettings } from '@pos/shared/voiceAgent';
 import { useAiSdkSettings } from '@/api/useAiAgent';
+import { useRelateMemory } from '@/api/useRelateMemory';
 import { useVoiceAgentSettings } from '@/api/useVoiceAgent';
 import { useChatThreads } from '@/features/chat/ChatThreadsContext';
 import { useInventory } from '@/features/inventory';
@@ -40,6 +42,9 @@ export interface MayaAgentContextValue {
   readonly aiSettings: AiSdkSettings;
   readonly isAiSettingsLoading: boolean;
   readonly saveAiSettings: (input: SaveAiSdkSettingsInput) => Promise<Result<AiSdkSettings>>;
+  readonly memoryBriefing: MemoryBriefing | null;
+  readonly executeMemoryCommand: (command: MemoryCommand) => Promise<Result<MemoryCommandResult>>;
+  readonly refreshMemoryBriefing: () => Promise<void>;
   readonly voiceActive: boolean;
   readonly voiceConnecting: boolean;
   readonly orbPose: OrbPose;
@@ -74,6 +79,12 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
     refreshSettings: refreshVoiceSettings,
   } = useVoiceAgentSettings();
   const { aiSettings, isAiSettingsLoading, saveAiSettings } = useAiSdkSettings();
+  const { memoryBriefing, executeMemoryCommand, refreshMemoryBriefing } = useRelateMemory();
+
+  const memoryBriefingRef = useRef<MemoryBriefing | null>(memoryBriefing);
+  useEffect(() => {
+    memoryBriefingRef.current = memoryBriefing;
+  }, [memoryBriefing]);
 
   const [pendingCandidates, setPendingCandidates] = useState<readonly ProductCandidate[]>([]);
   const pendingCandidatesRef = useRef<readonly ProductCandidate[]>(pendingCandidates);
@@ -91,6 +102,7 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
     tasks,
     pendingCandidates,
     setPendingCandidates: setCandidatesBoth,
+    memoryBriefing,
   });
 
   useEffect(() => {
@@ -102,8 +114,18 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
       tasks,
       pendingCandidates,
       setPendingCandidates: setCandidatesBoth,
+      memoryBriefing,
     };
-  }, [navigation, inventory, operations, posCart, tasks, pendingCandidates, setCandidatesBoth]);
+  }, [
+    navigation,
+    inventory,
+    operations,
+    posCart,
+    tasks,
+    pendingCandidates,
+    setCandidatesBoth,
+    memoryBriefing,
+  ]);
 
   const chatThreadsRef = useRef(chatThreads);
   useEffect(() => {
@@ -114,6 +136,8 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
     controllerRef,
     pendingCandidatesRef,
     chatThreadsRef,
+    memoryBriefingRef,
+    executeMemoryCommand,
     isConfiguredFallback: voiceSettings.isConfigured,
   });
 
@@ -121,6 +145,9 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
     controllerRef,
     chatThreadsRef,
     defaultProvider: aiSettings.preferredProvider,
+    onTurnFinished: () => {
+      void refreshMemoryBriefing();
+    },
   });
 
   const value = useMemo<MayaAgentContextValue>(
@@ -132,6 +159,9 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
       aiSettings,
       isAiSettingsLoading,
       saveAiSettings,
+      memoryBriefing,
+      executeMemoryCommand,
+      refreshMemoryBriefing,
       ...voice,
       ...chat,
     }),
@@ -143,6 +173,9 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
       aiSettings,
       isAiSettingsLoading,
       saveAiSettings,
+      memoryBriefing,
+      executeMemoryCommand,
+      refreshMemoryBriefing,
       voice,
       chat,
     ],

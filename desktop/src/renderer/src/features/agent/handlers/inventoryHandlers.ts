@@ -114,3 +114,201 @@ export const handleInventoryAddProduct: AgentToolHandler = (ctx, args) => {
     badge: makeBadge(`Added ${name} · ${formatMoney(priceCents)}`, 'lime'),
   };
 };
+
+export const handleInventoryRestockProduct: AgentToolHandler = (ctx, args) => {
+  const query = readString(args, 'query') ?? '';
+  const quantityRaw = readNumber(args, 'quantity');
+  const expiresRaw = readString(args, 'expires_on');
+  const note = readString(args, 'note');
+
+  if (!query || quantityRaw === undefined || quantityRaw < 1) {
+    return {
+      ok: false,
+      message: 'Provide the product name and a positive quantity to restock.',
+      payload: { ok: false },
+    };
+  }
+
+  const found = matchInventoryProducts(ctx.inventory.items, query);
+  const target = found.exact ?? found.matches[0];
+  if (target === undefined) {
+    return {
+      ok: false,
+      message: `No Inventory product matched "${query}".`,
+      payload: { ok: false },
+    };
+  }
+
+  const quantity = Math.trunc(quantityRaw);
+  const previousQuantity = target.quantity;
+  const resultingQuantity = previousQuantity + quantity;
+  const expiresOn =
+    expiresRaw !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(expiresRaw) ? expiresRaw : undefined;
+
+  ctx.inventory.restockItem({
+    itemId: target.id,
+    quantity,
+    ...(expiresOn !== undefined ? { expiresOn } : {}),
+    ...(note !== undefined && note !== '' ? { note } : {}),
+  });
+
+  return {
+    ok: true,
+    message: `Restocked ${target.name} by +${String(quantity)} ${target.unit} (${String(previousQuantity)} → ${String(resultingQuantity)} ${target.unit}).`,
+    payload: {
+      ok: true,
+      product: target.name,
+      addedQuantity: quantity,
+      previousQuantity,
+      resultingQuantity,
+      unit: target.unit,
+    },
+    badge: makeBadge(`Restocked ${target.name} +${String(quantity)}`, 'lime'),
+  };
+};
+
+export const handleInventoryGetProductHistory: AgentToolHandler = (ctx, args) => {
+  const query = readString(args, 'query') ?? '';
+  const openModal = readBoolean(args, 'open_modal') ?? false;
+  if (!query) {
+    return {
+      ok: false,
+      message: 'Specify which Inventory product to view history for.',
+      payload: { ok: false },
+    };
+  }
+
+  const found = matchInventoryProducts(ctx.inventory.items, query);
+  const target = found.exact ?? found.matches[0];
+  if (target === undefined) {
+    return {
+      ok: false,
+      message: `No Inventory product matched "${query}".`,
+      payload: { ok: false },
+    };
+  }
+
+  if (openModal) {
+    ctx.navigation.setActivePage('inventory');
+    ctx.inventory.setHistoryModalItemId(target.id);
+  }
+
+  const entries = ctx.inventory.getItemHistory(target.id);
+  const activeRestockTotal = entries.reduce(
+    (sum, entry) =>
+      entry.kind === 'restock' && entry.resettable
+        ? sum + Math.max(0, entry.quantityDelta)
+        : sum,
+    0,
+  );
+
+  const recentSummary = entries
+    .slice(0, 4)
+    .map(
+      (entry) =>
+        `${entry.kind.replace('_', ' ')} ${entry.quantityDelta >= 0 ? '+' : ''}${String(entry.quantityDelta)} ${target.unit} (${String(entry.previousQuantity)} → ${String(entry.resultingQuantity)})`,
+    )
+    .join('; ');
+
+  return {
+    ok: true,
+    message: `${target.name} currently has ${String(target.quantity)} ${target.unit} in stock (+${String(activeRestockTotal)} ${target.unit} active restocked) across ${String(entries.length)} history event${entries.length === 1 ? '' : 's'}${recentSummary !== '' ? `: ${recentSummary}.` : '.'}`,
+    payload: {
+      ok: true,
+      product: target.name,
+      currentQuantity: target.quantity,
+      unit: target.unit,
+      activeRestockTotal,
+      entries: entries.slice(0, 10),
+    },
+    badge: makeBadge(`History · ${target.name}`, 'blue'),
+  };
+};
+
+export const handleInventoryResetRestock: AgentToolHandler = (ctx, args) => {
+  const query = readString(args, 'query') ?? '';
+  if (!query) {
+    return {
+      ok: false,
+      message: 'Specify which Inventory product to reset restock on.',
+      payload: { ok: false },
+    };
+  }
+
+  const found = matchInventoryProducts(ctx.inventory.items, query);
+  const target = found.exact ?? found.matches[0];
+  if (target === undefined) {
+    return {
+      ok: false,
+      message: `No Inventory product matched "${query}".`,
+      payload: { ok: false },
+    };
+  }
+
+  const result = ctx.inventory.resetRestock(target.id);
+  if (!result.ok) {
+    return {
+      ok: false,
+      message: result.reason ?? `No active restocks to reset on ${target.name}.`,
+      payload: { ok: false, product: target.name },
+    };
+  }
+
+  return {
+    ok: true,
+    message: `Reset restock on ${target.name} (-${String(result.revertedQuantity)} ${target.unit}). Current stock is now ${String(result.resultingQuantity)} ${target.unit}.`,
+    payload: {
+      ok: true,
+      product: target.name,
+      revertedQuantity: result.revertedQuantity,
+      resultingQuantity: result.resultingQuantity,
+      unit: target.unit,
+    },
+    badge: makeBadge(`Reset restock · ${target.name}`, 'amber'),
+  };
+};
+
+export const handleInventoryDeleteProduct: AgentToolHandler = (ctx, args) => {
+  const query = readString(args, 'query') ?? '';
+  const confirmed = readBoolean(args, 'confirmed') === true;
+  if (!query) {
+    return {
+      ok: false,
+      message: 'Specify the Inventory product name to delete.',
+      payload: { ok: false },
+    };
+  }
+
+  const found = matchInventoryProducts(ctx.inventory.items, query);
+  const target = found.exact ?? found.matches[0];
+  if (target === undefined) {
+    return {
+      ok: false,
+      message: `No Inventory product matched "${query}".`,
+      payload: { ok: false },
+    };
+  }
+
+  if (!confirmed) {
+    return {
+      ok: true,
+      message: `Please confirm deleting "${target.name}" (${String(target.quantity)} ${target.unit} in stock at ${formatMoney(target.priceCents)}) from Inventory.`,
+      payload: {
+        ok: true,
+        needsConfirmation: true,
+        product: target.name,
+        quantity: target.quantity,
+        unit: target.unit,
+      },
+    };
+  }
+
+  ctx.posCart.removeLine(target.id);
+  ctx.inventory.deleteItem(target.id);
+  return {
+    ok: true,
+    message: `Deleted "${target.name}" from Inventory and removed it from the POS catalog.`,
+    payload: { ok: true, deleted: target.name },
+    badge: makeBadge(`Deleted ${target.name}`, 'rose'),
+  };
+};

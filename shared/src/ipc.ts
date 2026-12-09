@@ -12,6 +12,12 @@ import {
 } from './aiAgent.ts';
 import { IPC_CHANNELS, type IpcChannel } from './ipcChannels.ts';
 import {
+  memoryCommandResultSchema,
+  memoryCommandSchema,
+  type MemoryCommand,
+  type MemoryCommandResult,
+} from './memory.ts';
+import {
   onboardingProfileSchema,
   saveOnboardingInputSchema,
   type OnboardingProfile,
@@ -61,6 +67,7 @@ interface IpcTypes {
   [IPC_CHANNELS.agentSaveSettings]: { input: SaveAiSdkSettingsInput; output: AiSdkSettings };
   [IPC_CHANNELS.agentRunChat]: { input: AgentRunChatInput; output: boolean };
   [IPC_CHANNELS.agentCancelChat]: { input: AgentCancelChatInput; output: boolean };
+  [IPC_CHANNELS.memoryExecute]: { input: MemoryCommand; output: MemoryCommandResult };
   [IPC_CHANNELS.voiceGetSettings]: { input: undefined; output: VoiceAgentSettings };
   [IPC_CHANNELS.voiceSaveSettings]: { input: SaveVoiceAgentSettingsInput; output: VoiceAgentSettings };
   [IPC_CHANNELS.voiceStartSession]: { input: VoiceSessionStartInput; output: boolean };
@@ -92,6 +99,7 @@ export const ipcContract: IpcContract = {
   [IPC_CHANNELS.agentSaveSettings]: { input: saveAiSdkSettingsInputSchema, output: aiSdkSettingsSchema },
   [IPC_CHANNELS.agentRunChat]: { input: agentRunChatInputSchema, output: z.boolean() },
   [IPC_CHANNELS.agentCancelChat]: { input: agentCancelChatInputSchema, output: z.boolean() },
+  [IPC_CHANNELS.memoryExecute]: { input: memoryCommandSchema, output: memoryCommandResultSchema },
   [IPC_CHANNELS.voiceGetSettings]: { input: z.undefined(), output: voiceAgentSettingsSchema },
   [IPC_CHANNELS.voiceSaveSettings]: { input: saveVoiceAgentSettingsInputSchema, output: voiceAgentSettingsSchema },
   [IPC_CHANNELS.voiceStartSession]: { input: voiceSessionStartInputSchema, output: z.boolean() },
@@ -113,6 +121,7 @@ export interface PosDesktopApi {
   readonly saveAiSdkSettings: (input: SaveAiSdkSettingsInput) => Promise<Result<AiSdkSettings>>;
   readonly runAgentChatTurn: (input: AgentRunChatInput) => Promise<Result<boolean>>;
   readonly cancelAgentChatTurn: (input: AgentCancelChatInput) => Promise<Result<boolean>>;
+  readonly executeMemoryCommand: (input: MemoryCommand) => Promise<Result<MemoryCommandResult>>;
   readonly onAgentChatEvent: (listener: (event: AgentChatStreamEvent) => void) => () => void;
   readonly getVoiceAgentSettings: () => Promise<Result<VoiceAgentSettings>>;
   readonly saveVoiceAgentSettings: (input: SaveVoiceAgentSettingsInput) => Promise<Result<VoiceAgentSettings>>;

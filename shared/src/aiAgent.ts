@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { chatToolBadgeSchema, chatToolStepSchema } from './chat.ts';
+import { memoryCommandResultSchema, memoryCommandSchema } from './memory.ts';
 
 export const AI_PROVIDER_IDS = ['auto', 'ollama', 'deepseek', 'openai', 'local'] as const;
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number];
@@ -15,7 +16,7 @@ export interface AiModelOption {
 export const AI_MODEL_OPTIONS: readonly AiModelOption[] = [
   {
     id: 'auto',
-    name: 'Maya Personal Agent',
+    name: 'Maya',
     subtitle: 'AI SDK (Auto-selects configured model)',
     defaultModel: 'auto',
   },
@@ -39,7 +40,7 @@ export const AI_MODEL_OPTIONS: readonly AiModelOption[] = [
   },
   {
     id: 'local',
-    name: 'Maya Instant Engine',
+    name: 'Maya Instant',
     subtitle: 'Zero-latency built-in deterministic tools',
     defaultModel: 'instant',
   },
@@ -84,6 +85,29 @@ export const snapshotInventoryItemSchema = z.object({
   expiresOn: z.string().nullable(),
 });
 export type SnapshotInventoryItem = z.infer<typeof snapshotInventoryItemSchema>;
+
+export const INVENTORY_HISTORY_KINDS = [
+  'initial',
+  'restock',
+  'restock_reset',
+  'sale',
+  'refund',
+] as const;
+export type InventoryHistoryKind = (typeof INVENTORY_HISTORY_KINDS)[number];
+export const inventoryHistoryKindSchema = z.enum(INVENTORY_HISTORY_KINDS);
+
+export const snapshotInventoryHistoryEntrySchema = z.object({
+  id: z.string(),
+  itemId: z.string(),
+  kind: inventoryHistoryKindSchema,
+  quantityDelta: z.number().int(),
+  previousQuantity: z.number().int(),
+  resultingQuantity: z.number().int(),
+  note: z.string(),
+  createdAt: z.string(),
+  resettable: z.boolean(),
+});
+export type SnapshotInventoryHistoryEntry = z.infer<typeof snapshotInventoryHistoryEntrySchema>;
 
 export const snapshotCartLineSchema = z.object({
   itemId: z.string(),
@@ -162,6 +186,7 @@ export const agentAppSnapshotSchema = z.object({
   hasCompletedReceipt: z.boolean(),
   lastReceiptOrderNumber: z.string().nullable(),
   inventory: z.array(snapshotInventoryItemSchema),
+  inventoryHistory: z.array(snapshotInventoryHistoryEntrySchema),
   sales: z.array(snapshotSaleSchema),
   tasks: z.array(snapshotTaskSchema),
   dashboard: z.object({
@@ -238,6 +263,26 @@ export const agentUiActionSchema = z.discriminatedUnion('kind', [
     expiresOn: z.string().nullable(),
   }),
   z.object({
+    kind: z.literal('inventory_restock_product'),
+    itemId: z.string(),
+    quantity: z.number().int().min(1),
+    expiresOn: z.string().nullable().optional(),
+    note: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal('inventory_reset_restock'),
+    itemId: z.string(),
+    entryId: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal('inventory_delete_product'),
+    itemId: z.string(),
+  }),
+  z.object({
+    kind: z.literal('inventory_open_history'),
+    itemId: z.string(),
+  }),
+  z.object({
     kind: z.literal('set_sales_filters'),
     timeframe: z.enum(['today', '7d', '30d', 'year']).optional(),
     paymentFilter: z.enum(['all', 'card', 'cash', 'transfer', 'store_credit', 'split']).optional(),
@@ -273,7 +318,7 @@ export const agentRunChatInputSchema = z.object({
   requestId: z.string().min(1).max(128),
   providerOverride: aiProviderIdSchema.optional(),
   prompt: z.string().trim().min(1).max(6_000),
-  history: z.array(agentHistoryTurnSchema).max(16),
+  history: z.array(agentHistoryTurnSchema).max(48),
   snapshot: agentAppSnapshotSchema,
 });
 export type AgentRunChatInput = z.infer<typeof agentRunChatInputSchema>;
@@ -344,6 +389,22 @@ export const mainToCoreMessageSchema = z.discriminatedUnion('type', [
     requestId: z.string(),
   }),
   z.object({
+    type: z.literal('memory_command'),
+    requestId: z.string(),
+    command: memoryCommandSchema,
+    resolvedConfig: z
+      .object({
+        preferredProvider: aiProviderIdSchema,
+        ollamaBaseUrl: z.string(),
+        ollamaModel: z.string(),
+        deepseekModel: z.string(),
+        openaiModel: z.string(),
+        deepseekApiKey: z.string().nullable(),
+        openaiApiKey: z.string().nullable(),
+      })
+      .optional(),
+  }),
+  z.object({
     type: z.literal('shutdown'),
   }),
 ]);
@@ -356,6 +417,16 @@ export const coreToMainMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('stream_event'),
     event: agentChatStreamEventSchema,
+  }),
+  z.object({
+    type: z.literal('memory_result'),
+    requestId: z.string(),
+    result: memoryCommandResultSchema,
+  }),
+  z.object({
+    type: z.literal('memory_error'),
+    requestId: z.string(),
+    message: z.string(),
   }),
   z.object({
     type: z.literal('shutdown_ack'),

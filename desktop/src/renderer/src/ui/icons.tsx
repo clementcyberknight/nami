@@ -337,6 +337,14 @@ export const ChartIcon = outline(
   </>,
 );
 
+export const HistoryIcon = outline(
+  <>
+    <path d="M4.25 7.5A6.25 6.25 0 1 1 5.1 13.85" />
+    <path d="M3.75 4V7.75H7.5" />
+    <path d="M10 6.5V10.25L12.5 11.75" />
+  </>,
+);
+
 export function ResetIcon({ className, ...props }: IconProps) {
   return (
     <svg

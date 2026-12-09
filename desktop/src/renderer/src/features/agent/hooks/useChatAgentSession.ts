@@ -23,6 +23,7 @@ export interface UseChatAgentSessionParams {
   readonly controllerRef: RefObject<AgentAppController>;
   readonly chatThreadsRef: RefObject<ChatThreadsContextValue>;
   readonly defaultProvider: AiProviderId;
+  readonly onTurnFinished?: () => void;
 }
 
 export interface ChatAgentSessionState {
@@ -38,6 +39,7 @@ export function useChatAgentSession({
   controllerRef,
   chatThreadsRef,
   defaultProvider,
+  onTurnFinished,
 }: UseChatAgentSessionParams): ChatAgentSessionState {
   const [isChatThinking, setIsChatThinking] = useState(false);
   const [thinkingLabel, setThinkingLabel] = useState('Thinking');
@@ -117,6 +119,7 @@ export function useChatAgentSession({
           activeStreamRef.current = null;
           setIsChatThinking(false);
           setThinkingLabel('Thinking');
+          onTurnFinished?.();
           return;
         }
 
@@ -144,7 +147,7 @@ export function useChatAgentSession({
     return () => {
       unsubscribe();
     };
-  }, [chatThreadsRef, controllerRef]);
+  }, [chatThreadsRef, controllerRef, onTurnFinished]);
 
   const stopChatTurn = useCallback(async (): Promise<void> => {
     const stream = activeStreamRef.current;
@@ -183,7 +186,7 @@ export function useChatAgentSession({
 
       const priorMessages = (chatThreadsRef.current.activeThread?.messages ?? [])
         .filter((msg) => msg.content.trim() !== '')
-        .slice(-14)
+        .slice(-36)
         .map((msg) => ({
           role: msg.role,
           content: msg.content,
@@ -234,7 +237,7 @@ export function useChatAgentSession({
           });
           activeStreamRef.current = null;
           chatThreadsRef.current.updateMessage(userEntry.threadId, assistantEntry.messageId, {
-            content: `Could not reach Maya AI core: ${startRes.error.message}`,
+            content: `Could not reach Maya core: ${startRes.error.message}`,
           });
           setIsChatThinking(false);
           setThinkingLabel('Thinking');
@@ -243,7 +246,7 @@ export function useChatAgentSession({
         logger.error('Unexpected error dispatching AI SDK chat turn', describeError(err));
         activeStreamRef.current = null;
         chatThreadsRef.current.updateMessage(userEntry.threadId, assistantEntry.messageId, {
-          content: 'An unexpected error occurred while starting Maya AI.',
+          content: 'An unexpected error occurred while starting Maya.',
         });
         setIsChatThinking(false);
         setThinkingLabel('Thinking');

@@ -1,4 +1,5 @@
 import type { ChatToolBadge } from '@pos/shared/chat';
+import type { MemoryBriefing } from '@pos/shared/memory';
 import { parseMajorToMinor } from '@pos/shared/money';
 import { fail, ok, type Result } from '@pos/shared/result';
 import type { InventoryContextValue } from '@/features/inventory';
@@ -36,6 +37,10 @@ export const MAYA_TOOL_NAMES = [
   'pos_set_tax_rate',
   'inventory_get_summary',
   'inventory_add_product',
+  'inventory_restock_product',
+  'inventory_get_product_history',
+  'inventory_reset_restock',
+  'inventory_delete_product',
   'sales_query_records',
   'sales_refund_order',
   'tasks_list',
@@ -57,6 +62,7 @@ export interface AgentAppController {
   readonly tasks: TasksContextValue;
   readonly pendingCandidates: readonly ProductCandidate[];
   readonly setPendingCandidates: (candidates: readonly ProductCandidate[]) => void;
+  readonly memoryBriefing?: MemoryBriefing | null;
   readonly now?: () => Date;
 }
 

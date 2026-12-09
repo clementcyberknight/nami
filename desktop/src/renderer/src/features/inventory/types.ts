@@ -1,3 +1,11 @@
+import type {
+  InventoryHistoryKind,
+  SnapshotInventoryHistoryEntry,
+} from '@pos/shared/aiAgent';
+
+export type { InventoryHistoryKind };
+export type InventoryHistoryEntry = SnapshotInventoryHistoryEntry;
+
 export const STOCK_STATUSES = ['in_stock', 'low', 'out'] as const;
 export type StockStatus = (typeof STOCK_STATUSES)[number];
 
@@ -19,6 +27,20 @@ export interface InventoryItem {
 }
 
 export type NewInventoryItem = Omit<InventoryItem, 'id'>;
+
+export interface RestockItemInput {
+  readonly itemId: string;
+  readonly quantity: number;
+  readonly expiresOn?: string | null | undefined;
+  readonly note?: string | undefined;
+}
+
+export interface ResetRestockResult {
+  readonly ok: boolean;
+  readonly revertedQuantity: number;
+  readonly resultingQuantity: number;
+  readonly reason?: string | undefined;
+}
 
 export function stockStatus(item: InventoryItem): StockStatus {
   if (item.quantity <= 0) return 'out';

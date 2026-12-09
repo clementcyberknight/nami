@@ -78,6 +78,7 @@ export function buildAgentAppSnapshot(
       reorderLevel: item.reorderLevel,
       expiresOn: item.expiresOn,
     })),
+    inventoryHistory: [...ctx.inventory.history],
     sales: mergedSales,
     tasks: ctx.tasks.tasks.map((task) => ({
       id: task.id,
@@ -211,6 +212,29 @@ export function applyAgentUiAction(ctx: AgentAppController, action: AgentUiActio
         expiresOn: action.expiresOn,
         imageUrl: null,
       });
+      return;
+
+    case 'inventory_restock_product':
+      ctx.inventory.restockItem({
+        itemId: action.itemId,
+        quantity: action.quantity,
+        ...(action.expiresOn !== undefined ? { expiresOn: action.expiresOn } : {}),
+        ...(action.note !== undefined ? { note: action.note } : {}),
+      });
+      return;
+
+    case 'inventory_reset_restock':
+      ctx.inventory.resetRestock(action.itemId, action.entryId);
+      return;
+
+    case 'inventory_delete_product':
+      ctx.posCart.removeLine(action.itemId);
+      ctx.inventory.deleteItem(action.itemId);
+      return;
+
+    case 'inventory_open_history':
+      ctx.navigation.setActivePage('inventory');
+      ctx.inventory.setHistoryModalItemId(action.itemId);
       return;
 
     case 'set_sales_filters':

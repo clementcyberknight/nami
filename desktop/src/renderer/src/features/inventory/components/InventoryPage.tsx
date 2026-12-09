@@ -3,16 +3,35 @@ import { StatCards, type Stat } from '@/components/application/dashboard/stat-ca
 import { Chip, type ChipColor } from '@/components/base/badges/chip';
 import { Button } from '@/components/base/buttons/button';
 import { Select, SelectItem } from '@/components/base/select/select';
-import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from '@/components/base/table/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from '@/components/base/table/table';
+import { usePosCart } from '@/features/pos/PosCartContext';
 import { useNavigation } from '@/features/shell/NavigationContext';
 import { formatCount, formatMoney } from '@/lib/format';
-import { AlertIcon, CalendarIcon, EmptyBoxIcon, InventoryIcon, PlusIcon } from '@/ui/icons';
+import {
+  AlertIcon,
+  CalendarIcon,
+  EmptyBoxIcon,
+  HistoryIcon,
+  InventoryIcon,
+  PlusIcon,
+  TrashIcon,
+} from '@/ui/icons';
 import { ProductThumb } from '@/ui/ProductThumb';
 import { SearchInput } from '@/ui/SearchInput';
 import { SurfaceCard } from '@/ui/SurfaceCard';
 import { useInventory } from '../InventoryContext';
 import { stockStatus, type InventoryItem, type StockStatus } from '../types';
 import { AddItemModal } from './AddItemModal';
+import { DeleteProductModal } from './DeleteProductModal';
+import { ProductHistoryModal } from './ProductHistoryModal';
+import { RestockItemModal } from './RestockItemModal';
 
 const ALL = 'all';
 
@@ -32,14 +51,24 @@ function daysUntil(isoDate: string, today: Date): number {
   return Math.round((new Date(year ?? 0, (month ?? 1) - 1, day ?? 1).getTime() - start) / DAY_MS);
 }
 
-function ExpiryCell({ expiresOn, today }: { readonly expiresOn: string | null; readonly today: Date }) {
+function ExpiryCell({
+  expiresOn,
+  today,
+}: {
+  readonly expiresOn: string | null;
+  readonly today: Date;
+}) {
   if (expiresOn === null) return <span className="text-text-tertiary">—</span>;
   const days = daysUntil(expiresOn, today);
   const [year, month, day] = expiresOn.split('-').map(Number);
   const label = MONTH_DAY.format(new Date(year ?? 0, (month ?? 1) - 1, day ?? 1));
   if (days > EXPIRY_WARNING_DAYS) return <span className="tabular-nums">{label}</span>;
   return (
-    <Chip variant="caption" color={days <= 0 ? 'rose' : days <= 2 ? 'orange' : 'yellow'} className="tabular-nums">
+    <Chip
+      variant="caption"
+      color={days <= 0 ? 'rose' : days <= 2 ? 'orange' : 'yellow'}
+      className="tabular-nums"
+    >
       {days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : label}
     </Chip>
   );
@@ -68,11 +97,47 @@ function buildStats(items: readonly InventoryItem[], today: Date): Stat[] {
 
 export function InventoryPage() {
   const today = useMemo(() => new Date(), []);
-  const { items, addItem } = useInventory();
+  const {
+    items,
+    historyModalItemId,
+    setHistoryModalItemId,
+    getItemHistory,
+    addItem,
+    restockItem,
+    resetRestock,
+    deleteItem,
+  } = useInventory();
+  const { removeLine } = usePosCart();
+
   const [isAdding, setIsAdding] = useState(false);
+  const [restockTargetId, setRestockTargetId] = useState<string | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+
+  const restockTarget = useMemo(
+    () => (restockTargetId === null ? null : (items.find((i) => i.id === restockTargetId) ?? null)),
+    [items, restockTargetId],
+  );
+  const historyTarget = useMemo(
+    () =>
+      historyModalItemId === null
+        ? null
+        : (items.find((i) => i.id === historyModalItemId) ?? null),
+    [items, historyModalItemId],
+  );
+  const historyEntries = useMemo(
+    () => (historyTarget === null ? [] : getItemHistory(historyTarget.id)),
+    [historyTarget, getItemHistory],
+  );
+  const deleteTarget = useMemo(
+    () => (deleteTargetId === null ? null : (items.find((i) => i.id === deleteTargetId) ?? null)),
+    [items, deleteTargetId],
+  );
 
   const stats = useMemo(() => buildStats(items, today), [items, today]);
-  const categories = useMemo(() => [...new Set(items.map((item) => item.category))].sort(), [items]);
+  const categories = useMemo(
+    () => [...new Set(items.map((item) => item.category))].sort(),
+    [items],
+  );
 
   const { inventorySearchQuery: query, setInventorySearchQuery: setQuery } = useNavigation();
   const [category, setCategory] = useState<string>(ALL);
@@ -106,7 +171,12 @@ export function InventoryPage() {
         title="Products & stock"
         action={
           <div className="flex items-center gap-2">
-            <SearchInput label="Search products" placeholder="Search products" value={query} onChange={setQuery} />
+            <SearchInput
+              label="Search products"
+              placeholder="Search products"
+              value={query}
+              onChange={setQuery}
+            />
             <Select
               aria-label="Category"
               value={category}
@@ -139,6 +209,7 @@ export function InventoryPage() {
               <TableColumn id="reorder">Reorder at</TableColumn>
               <TableColumn id="expires">Expires</TableColumn>
               <TableColumn id="status">Status</TableColumn>
+              <TableColumn id="actions">Actions</TableColumn>
             </TableHeader>
             <TableBody items={visible} renderEmptyState={() => 'No products match your search'}>
               {(item) => {
@@ -147,8 +218,12 @@ export function InventoryPage() {
                   <TableRow id={item.id}>
                     <TableCell>
                       <div className="flex items-center gap-2.5">
-                        <ProductThumb src={item.imageUrl} alt={item.name} className="size-8 shrink-0 rounded-lg" />
-                        <span className="font-medium text-text-primary">{item.name}</span>
+                        <ProductThumb
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="size-8 shrink-0 rounded-lg"
+                        />
+                        <span className="text-body-2-medium text-text-primary">{item.name}</span>
                       </div>
                     </TableCell>
                     <TableCell>
@@ -175,6 +250,40 @@ export function InventoryPage() {
                         {status.label}
                       </Chip>
                     </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          leadingIcon={PlusIcon}
+                          onClick={() => {
+                            setRestockTargetId(item.id);
+                          }}
+                        >
+                          Restock
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          iconOnly
+                          leadingIcon={HistoryIcon}
+                          aria-label={`View history for ${item.name}`}
+                          onClick={() => {
+                            setHistoryModalItemId(item.id);
+                          }}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          iconOnly
+                          leadingIcon={TrashIcon}
+                          aria-label={`Delete ${item.name}`}
+                          onClick={() => {
+                            setDeleteTargetId(item.id);
+                          }}
+                        />
+                      </div>
+                    </TableCell>
                   </TableRow>
                 );
               }}
@@ -189,6 +298,41 @@ export function InventoryPage() {
           setIsAdding(false);
         }}
         onAdd={addItem}
+      />
+
+      <RestockItemModal
+        item={restockTarget}
+        onClose={() => {
+          setRestockTargetId(null);
+        }}
+        onRestock={(input) => {
+          restockItem(input);
+        }}
+      />
+
+      <ProductHistoryModal
+        item={historyTarget}
+        entries={historyEntries}
+        onClose={() => {
+          setHistoryModalItemId(null);
+        }}
+        onOpenRestock={(target) => {
+          setRestockTargetId(target.id);
+        }}
+        onResetRestock={(itemId, entryId) => {
+          resetRestock(itemId, entryId);
+        }}
+      />
+
+      <DeleteProductModal
+        item={deleteTarget}
+        onClose={() => {
+          setDeleteTargetId(null);
+        }}
+        onConfirmDelete={(target) => {
+          removeLine(target.id);
+          deleteItem(target.id);
+        }}
       />
     </div>
   );
