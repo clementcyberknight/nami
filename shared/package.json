@@ -6,6 +6,7 @@
   "exports": {
     "./ipc": "./src/ipc.ts",
     "./ipcChannels": "./src/ipcChannels.ts",
+    "./money": "./src/money.ts",
     "./onboarding": "./src/onboarding.ts",
     "./result": "./src/result.ts"
   },

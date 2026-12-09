@@ -1,4 +1,5 @@
-import type { DashboardData, ExpiringProduct, RecentSale, Timeframe } from './types';
+import type { Timeframe } from '@/lib/timeframe';
+import type { DashboardData, ExpiringProduct, RecentSale } from './types';
 
 /**
  * SAMPLE DATA ONLY. There is no POS ledger yet, so the dashboard renders these

@@ -48,6 +48,76 @@ export const ChatIcon = outline(
   <path d="M4.5 3.5H15.5C16.33 3.5 17 4.17 17 5V12C17 12.83 16.33 13.5 15.5 13.5H9L5.75 16.5V13.5H4.5C3.67 13.5 3 12.83 3 12V5C3 4.17 3.67 3.5 4.5 3.5Z" />,
 );
 
+export const SettingsIcon = outline(
+  <>
+    <circle cx="10" cy="10" r="2.5" />
+    <path d="M8.5 3.1L8.15 4.8A5.4 5.4 0 0 0 6.55 5.45L4.95 4.75L3.35 6.35L4.05 7.95A5.4 5.4 0 0 0 3.4 9.55L1.7 9.9V12.1L3.4 12.45A5.4 5.4 0 0 0 4.05 14.05L3.35 15.65L4.95 17.25L6.55 16.55A5.4 5.4 0 0 0 8.15 17.2L8.5 18.9H11.5L11.85 17.2A5.4 5.4 0 0 0 13.45 16.55L15.05 17.25L16.65 15.65L15.95 14.05A5.4 5.4 0 0 0 16.6 12.45L18.3 12.1V9.9L16.6 9.55A5.4 5.4 0 0 0 15.95 7.95L16.65 6.35L15.05 4.75L13.45 5.45A5.4 5.4 0 0 0 11.85 4.8L11.5 3.1H8.5Z" transform="scale(0.84) translate(1.9 1)" />
+  </>,
+);
+
+export const LockIcon = outline(
+  <>
+    <rect x="4.5" y="9" width="11" height="8" rx="2.25" />
+    <path d="M7 9V6.5A3 3 0 0 1 13 6.5V9" />
+  </>,
+);
+
+export const UnlockIcon = outline(
+  <>
+    <rect x="4.5" y="9" width="11" height="8" rx="2.25" />
+    <path d="M7 9V6.5A3 3 0 0 1 12.6 5" />
+  </>,
+);
+
+export const RefundIcon = outline(
+  <>
+    <path d="M4.5 8.5H12.5A3.5 3.5 0 0 1 12.5 15.5H8" />
+    <path d="M7.5 5.5L4.5 8.5L7.5 11.5" />
+  </>,
+);
+
+export const MinusIcon = outline(<path d="M5 10H15" strokeWidth="1.8" />);
+
+export const CheckIcon = outline(<path d="M4.5 10.5L8.25 14.25L15.5 6.5" strokeWidth="1.8" />);
+
+export const ImageIcon = outline(
+  <>
+    <rect x="3" y="3.75" width="14" height="12.5" rx="2.75" />
+    <circle cx="7.25" cy="7.75" r="1.35" />
+    <path d="M3.5 14L8.25 9.75L11.5 12.75L13.75 10.75L16.5 13.5" />
+  </>,
+);
+
+export const BarcodeIcon = outline(
+  <>
+    <path d="M3.5 5V15M6.25 5V15M8.5 5V15M11.5 5V15M14 5V15M16.5 5V15" />
+  </>,
+);
+
+export const TransferIcon = outline(
+  <>
+    <path d="M4 7.25H15.5M12.5 4.25L15.5 7.25L12.5 10.25" />
+    <path d="M16 12.75H4.5M7.5 9.75L4.5 12.75L7.5 15.75" />
+  </>,
+);
+
+export const WalletIcon = outline(
+  <>
+    <rect x="2.75" y="4.75" width="14.5" height="10.5" rx="2.5" />
+    <path d="M13 10H17.25" />
+    <circle cx="13.25" cy="10" r="0.85" fill="currentColor" stroke="none" />
+  </>,
+);
+
+export const SplitIcon = outline(
+  <>
+    <path d="M4 10H9.5L13.5 5.5H16.5" />
+    <path d="M9.5 10L13.5 14.5H16.5" />
+    <path d="M14.5 3.75L16.5 5.5L14.5 7.25" />
+    <path d="M14.5 12.75L16.5 14.5L14.5 16.25" />
+  </>,
+);
+
 export const PlusIcon = outline(<path d="M10 4.5V15.5M4.5 10H15.5" strokeWidth="1.8" />);
 
 export const FlagIcon = outline(
@@ -114,6 +184,44 @@ export const ItemsIcon = outline(
   <>
     <path d="M4.5 7.5H15.5L14.5 16.25C14.42 16.95 13.83 17.5 13.12 17.5H6.88C6.17 17.5 5.58 16.95 5.5 16.25L4.5 7.5Z" />
     <path d="M7.5 7.5V6C7.5 4.62 8.62 3.5 10 3.5C11.38 3.5 12.5 4.62 12.5 6V7.5" />
+  </>,
+);
+
+export const SearchIcon = outline(
+  <>
+    <circle cx="9" cy="9" r="5.25" />
+    <path d="M13 13L16.5 16.5" />
+  </>,
+);
+
+export const AlertIcon = outline(
+  <>
+    <path d="M10 3.25L17.25 16H2.75L10 3.25Z" />
+    <path d="M10 8.25V11.25" />
+    <path d="M10 13.6H10.01" strokeWidth="2" />
+  </>,
+);
+
+export const EmptyBoxIcon = outline(
+  <>
+    <path d="M3.5 7L10 3.5L16.5 7V13.5L10 17L3.5 13.5V7Z" />
+    <path d="M7 9.25L13 12.75M13 9.25L7 12.75" />
+  </>,
+);
+
+export const CardIcon = outline(
+  <>
+    <rect x="2.75" y="4.75" width="14.5" height="10.5" rx="2.5" />
+    <path d="M2.75 8.25H17.25" />
+    <path d="M5.75 12.25H8.25" />
+  </>,
+);
+
+export const CashIcon = outline(
+  <>
+    <rect x="2.75" y="5.25" width="14.5" height="9.5" rx="2" />
+    <circle cx="10" cy="10" r="2" />
+    <path d="M5.5 8V12M14.5 8V12" />
   </>,
 );
 

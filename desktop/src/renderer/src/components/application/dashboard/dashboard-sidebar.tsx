@@ -63,7 +63,7 @@ function NavItem({
         "transition-[width,background-color] duration-300 ease-in-out",
         "focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
         collapsed ? "w-9" : "w-full",
-        isSelected ? "bg-background-tertiary-default" : "hover:bg-background-secondary-hover",
+        isSelected ? "bg-background-secondary-default" : "hover:bg-background-primary-hover",
       )}
     >
       <span className="flex min-w-0 items-center gap-2">
@@ -140,6 +140,8 @@ export interface DashboardSidebarProps {
   items: readonly DashboardNavItem[];
   /** A titled group a little below the rows. */
   section?: DashboardNavSection;
+  /** Optional footer action pinned to the bottom (e.g. Settings). */
+  footerAction?: { readonly label: string; readonly icon: IconComponent; readonly onClick: () => void };
   /** Key of the current row. */
   selected: string;
   onSelect: (key: string) => void;
@@ -152,6 +154,7 @@ export function DashboardSidebar({
   title,
   items,
   section,
+  footerAction,
   selected,
   onSelect,
   toggleIcon: ToggleIcon,
@@ -162,7 +165,7 @@ export function DashboardSidebar({
   return (
     <aside
       className={cx(
-        "flex h-full shrink-0 flex-col gap-3 overflow-hidden border-e border-separator-border bg-background-secondary-default p-3",
+        "flex h-full shrink-0 flex-col gap-3 overflow-hidden border-e border-separator-border bg-background-primary-default p-3",
         "transition-[width] duration-300 ease-in-out",
         collapsed ? "w-[60px]" : "w-[260px]",
         className,
@@ -177,7 +180,7 @@ export function DashboardSidebar({
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!collapsed}
           onClick={() => setCollapsed((current) => !current)}
-          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-tertiary outline-none transition-colors duration-150 hover:bg-background-secondary-hover hover:text-foreground-icon-secondary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-tertiary outline-none transition-colors duration-150 hover:bg-background-primary-hover hover:text-foreground-icon-secondary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
         >
           <ToggleIcon className="size-5" aria-hidden />
         </button>
@@ -199,6 +202,18 @@ export function DashboardSidebar({
       {section !== undefined && (
         <div className="pt-3">
           <NavSection section={section} selected={selected} onSelect={onSelect} collapsed={collapsed} />
+        </div>
+      )}
+
+      {footerAction !== undefined && (
+        <div className="mt-auto border-t border-separator-border pt-2">
+          <NavItem
+            icon={footerAction.icon}
+            label={footerAction.label}
+            isSelected={false}
+            collapsed={collapsed}
+            onSelect={footerAction.onClick}
+          />
         </div>
       )}
     </aside>

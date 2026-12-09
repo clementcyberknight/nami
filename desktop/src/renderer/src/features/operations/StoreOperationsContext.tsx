@@ -1,0 +1,199 @@
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { formatBpsPercent } from '@pos/shared/money';
+import { useInventory } from '@/features/inventory';
+import { TAX_RATE_BPS } from '@/features/pos/domain';
+import type { PaymentMethod, Sale, SaleLineItem, SplitPaymentBreakdown } from '@/features/sales/types';
+
+export interface ActiveShift {
+  readonly id: string;
+  readonly openedAt: string;
+  readonly openingCashCents: number;
+  readonly salesIds: readonly string[];
+}
+
+export interface RecordSaleInput {
+  readonly payment: PaymentMethod;
+  readonly totalCents: number;
+  readonly itemCount: number;
+  readonly lines: readonly SaleLineItem[];
+  readonly splitBreakdown?: SplitPaymentBreakdown;
+}
+
+export interface ShiftSummary {
+  readonly orderCount: number;
+  readonly refundCount: number;
+  readonly grossCents: number;
+  readonly cashCents: number;
+  readonly nonCashCents: number;
+  readonly expectedDrawerCents: number;
+}
+
+export interface StoreOperationsContextValue {
+  /** POS tax rate in basis points (e.g. 800 = 8.00%). */
+  readonly taxRateBps: number;
+  readonly setTaxRateBps: (bps: number) => void;
+  readonly activeShift: ActiveShift | null;
+  readonly openShift: (openingCashCents: number) => void;
+  readonly closeShift: () => void;
+  readonly shiftSummary: ShiftSummary;
+  readonly recordedSales: readonly Sale[];
+  readonly refundedSaleIds: ReadonlySet<string>;
+  readonly recordSale: (input: RecordSaleInput) => Sale;
+  readonly refundSale: (saleId: string, restock: boolean) => void;
+}
+
+const StoreOperationsContext = createContext<StoreOperationsContextValue | null>(null);
+
+export function StoreOperationsProvider({ children }: { readonly children: ReactNode }) {
+  const { deductStock, restoreStock } = useInventory();
+  const [taxRateBps, setTaxRateBps] = useState<number>(TAX_RATE_BPS);
+  const [activeShift, setActiveShift] = useState<ActiveShift | null>(() => ({
+    id: 'shift-initial',
+    openedAt: new Date().toISOString(),
+    openingCashCents: 20_000,
+    salesIds: [],
+  }));
+  const [recordedSales, setRecordedSales] = useState<readonly Sale[]>([]);
+  const [refundedSaleIds, setRefundedSaleIds] = useState<ReadonlySet<string>>(() => new Set());
+  const nextOrderSequence = useRef(1049);
+
+  const openShift = useCallback((openingCashCents: number): void => {
+    setActiveShift({
+      id: crypto.randomUUID(),
+      openedAt: new Date().toISOString(),
+      openingCashCents,
+      salesIds: [],
+    });
+  }, []);
+
+  const closeShift = useCallback((): void => {
+    setActiveShift(null);
+  }, []);
+
+  const recordSale = useCallback(
+    (input: RecordSaleInput): Sale => {
+      const orderNumber = `#${String(nextOrderSequence.current)}`;
+      nextOrderSequence.current += 1;
+      const sale: Sale = {
+        id: crypto.randomUUID(),
+        orderNumber,
+        soldAt: new Date().toISOString(),
+        itemCount: input.itemCount,
+        payment: input.payment,
+        status: 'paid',
+        totalCents: input.totalCents,
+        lines: input.lines,
+        ...(input.splitBreakdown !== undefined ? { splitBreakdown: input.splitBreakdown } : {}),
+      };
+
+      deductStock(input.lines.map((line) => ({ itemId: line.itemId, quantity: line.quantity })));
+      setRecordedSales((current) => [sale, ...current]);
+      setActiveShift((current) =>
+        current === null ? null : { ...current, salesIds: [...current.salesIds, sale.id] },
+      );
+      return sale;
+    },
+    [deductStock],
+  );
+
+  const refundSale = useCallback(
+    (saleId: string, restock: boolean): void => {
+      setRefundedSaleIds((current) => {
+        if (current.has(saleId)) return current;
+        const next = new Set(current);
+        next.add(saleId);
+        return next;
+      });
+
+      if (!restock) return;
+      const target = recordedSales.find((sale) => sale.id === saleId);
+      if (target?.lines !== undefined && target.lines.length > 0) {
+        restoreStock(target.lines.map((line) => ({ itemId: line.itemId, quantity: line.quantity })));
+      }
+    },
+    [recordedSales, restoreStock],
+  );
+
+  const shiftSummary = useMemo<ShiftSummary>(() => {
+    if (activeShift === null) {
+      return {
+        orderCount: 0,
+        refundCount: 0,
+        grossCents: 0,
+        cashCents: 0,
+        nonCashCents: 0,
+        expectedDrawerCents: 0,
+      };
+    }
+    const idSet = new Set(activeShift.salesIds);
+    const shiftSales = recordedSales.filter((sale) => idSet.has(sale.id));
+    let grossCents = 0;
+    let cashCents = 0;
+    let nonCashCents = 0;
+    let refundCount = 0;
+
+    for (const sale of shiftSales) {
+      if (refundedSaleIds.has(sale.id) || sale.status === 'refunded') {
+        refundCount += 1;
+        continue;
+      }
+      grossCents += sale.totalCents;
+      if (sale.payment === 'split' && sale.splitBreakdown !== undefined) {
+        cashCents += sale.splitBreakdown.cash;
+        nonCashCents += sale.totalCents - sale.splitBreakdown.cash;
+      } else if (sale.payment === 'cash') {
+        cashCents += sale.totalCents;
+      } else {
+        nonCashCents += sale.totalCents;
+      }
+    }
+
+    return {
+      orderCount: shiftSales.length,
+      refundCount,
+      grossCents,
+      cashCents,
+      nonCashCents,
+      expectedDrawerCents: activeShift.openingCashCents + cashCents,
+    };
+  }, [activeShift, recordedSales, refundedSaleIds]);
+
+  const value = useMemo<StoreOperationsContextValue>(
+    () => ({
+      taxRateBps,
+      setTaxRateBps,
+      activeShift,
+      openShift,
+      closeShift,
+      shiftSummary,
+      recordedSales,
+      refundedSaleIds,
+      recordSale,
+      refundSale,
+    }),
+    [
+      taxRateBps,
+      activeShift,
+      openShift,
+      closeShift,
+      shiftSummary,
+      recordedSales,
+      refundedSaleIds,
+      recordSale,
+      refundSale,
+    ],
+  );
+
+  return <StoreOperationsContext.Provider value={value}>{children}</StoreOperationsContext.Provider>;
+}
+
+export function useStoreOperations(): StoreOperationsContextValue {
+  const context = useContext(StoreOperationsContext);
+  if (context === null) {
+    throw new Error('useStoreOperations must be used inside a StoreOperationsProvider');
+  }
+  return context;
+}
+
+/** Formats basis points as a clean percentage string (e.g. 800 -> "8%", 825 -> "8.25%"). */
+export const formatTaxPercent = formatBpsPercent;

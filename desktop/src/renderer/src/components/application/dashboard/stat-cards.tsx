@@ -23,8 +23,8 @@ export interface Stat {
 
 function PlainStatCard({ stat }: { stat: Stat }) {
   return (
-    <section className="flex h-[132px] min-w-0 flex-col items-start justify-between rounded-2xl bg-background-secondary-default p-4">
-      <span className="flex items-center rounded-md bg-stat-card-icon-background p-1.5">
+    <section className="flex h-[132px] min-w-0 flex-col items-start justify-between rounded-2xl border border-border-button-default bg-background-primary-default p-4">
+      <span className="flex items-center rounded-md bg-background-secondary-default p-1.5">
         <stat.icon className="size-5 shrink-0 text-foreground-icon-primary" aria-hidden />
       </span>
       <div className="flex w-full flex-col gap-0.5">

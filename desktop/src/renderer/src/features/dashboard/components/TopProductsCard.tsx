@@ -1,11 +1,11 @@
 import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from '@/components/base/table/table';
-import { formatCount, formatMoney } from '../format';
+import { formatCount, formatMoney } from '@/lib/format';
 import type { TopProduct } from '../types';
-import { DashboardCard } from './DashboardCard';
+import { SurfaceCard } from '@/ui/SurfaceCard';
 
 export function TopProductsCard({ products }: { readonly products: readonly TopProduct[] }) {
   return (
-    <DashboardCard title="Top selling products">
+    <SurfaceCard title="Top selling products">
       <div className="overflow-hidden rounded-xl bg-background-primary-default">
         <Table aria-label="Top selling products" size="sm">
           <TableHeader>
@@ -35,6 +35,6 @@ export function TopProductsCard({ products }: { readonly products: readonly TopP
           </TableBody>
         </Table>
       </div>
-    </DashboardCard>
+    </SurfaceCard>
   );
 }

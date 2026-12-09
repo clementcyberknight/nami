@@ -1,18 +1,15 @@
 import { useMemo, useState } from 'react';
 import { OrdersChartCard } from '@/components/application/dashboard/orders-chart-card';
 import { StatCards, type Stat } from '@/components/application/dashboard/stat-cards';
-import { Select, SelectItem } from '@/components/base/select/select';
+import { describeDelta, formatCount, formatMoney, formatMoneyCompact, formatMoneyWhole } from '@/lib/format';
+import { PREVIOUS_PERIOD_LABELS, TIMEFRAME_LABELS, type Timeframe } from '@/lib/timeframe';
 import { AverageIcon, ItemsIcon, ReceiptIcon, RevenueIcon } from '@/ui/icons';
-import { describeDelta, formatCount, formatMoney, formatMoneyCompact, formatMoneyWhole } from '../format';
+import { TimeframeSelect } from '@/ui/TimeframeSelect';
 import { getSampleDashboard } from '../sampleData';
-import { PREVIOUS_PERIOD_LABELS, TIMEFRAME_LABELS, TIMEFRAMES, type DashboardMetrics, type Timeframe } from '../types';
+import type { DashboardMetrics } from '../types';
 import { ExpiringProductsCard } from './ExpiringProductsCard';
 import { RecentSalesCard } from './RecentSalesCard';
 import { TopProductsCard } from './TopProductsCard';
-
-function isTimeframe(value: unknown): value is Timeframe {
-  return TIMEFRAMES.some((timeframe) => timeframe === value);
-}
 
 function averageCents(revenueCents: number, orders: number): number {
   return orders === 0 ? 0 : Math.round(revenueCents / orders);
@@ -45,20 +42,7 @@ export function DashboardPage() {
   return (
     <div className="flex flex-col gap-4 p-6">
       <div className="flex items-center justify-end">
-        <Select
-          aria-label="Timeframe"
-          value={timeframe}
-          onChange={(key) => {
-            if (isTimeframe(key)) setTimeframe(key);
-          }}
-          triggerClassName="min-w-40"
-        >
-          {TIMEFRAMES.map((value) => (
-            <SelectItem key={value} id={value} textValue={TIMEFRAME_LABELS[value]}>
-              {TIMEFRAME_LABELS[value]}
-            </SelectItem>
-          ))}
-        </Select>
+        <TimeframeSelect value={timeframe} onChange={setTimeframe} />
       </div>
 
       <StatCards stats={stats} />

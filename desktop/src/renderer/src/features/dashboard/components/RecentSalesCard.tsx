@@ -1,14 +1,14 @@
 import { Chip } from '@/components/base/badges/chip';
 import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from '@/components/base/table/table';
-import { formatMoney, formatTime } from '../format';
+import { formatMoney, formatTime } from '@/lib/format';
 import type { RecentSale } from '../types';
-import { DashboardCard } from './DashboardCard';
+import { SurfaceCard } from '@/ui/SurfaceCard';
 
 const PAYMENT_LABEL = { card: 'Card', cash: 'Cash' } as const;
 
 export function RecentSalesCard({ sales }: { readonly sales: readonly RecentSale[] }) {
   return (
-    <DashboardCard title="Recent sales">
+    <SurfaceCard title="Recent sales">
       <div className="overflow-hidden rounded-xl bg-background-primary-default">
         <Table aria-label="Recent sales" size="sm">
           <TableHeader>
@@ -46,6 +46,6 @@ export function RecentSalesCard({ sales }: { readonly sales: readonly RecentSale
           </TableBody>
         </Table>
       </div>
-    </DashboardCard>
+    </SurfaceCard>
   );
 }

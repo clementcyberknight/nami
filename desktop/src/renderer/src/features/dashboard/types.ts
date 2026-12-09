@@ -1,21 +1,3 @@
-export const TIMEFRAMES = ['today', '7d', '30d', 'year'] as const;
-export type Timeframe = (typeof TIMEFRAMES)[number];
-
-export const TIMEFRAME_LABELS: Readonly<Record<Timeframe, string>> = {
-  today: 'Today',
-  '7d': 'Last 7 days',
-  '30d': 'Last 30 days',
-  year: 'This year',
-};
-
-/** What the comparison series is called, per timeframe. */
-export const PREVIOUS_PERIOD_LABELS: Readonly<Record<Timeframe, string>> = {
-  today: 'Yesterday',
-  '7d': 'Previous 7 days',
-  '30d': 'Previous 30 days',
-  year: 'Last year',
-};
-
 /** Money is integer minor units (cents), per AGENTS.md §2.C. */
 export interface Metrics {
   readonly revenueCents: number;
