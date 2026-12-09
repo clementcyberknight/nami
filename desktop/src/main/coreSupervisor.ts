@@ -7,6 +7,7 @@ import {
   type MainToCoreMessage,
 } from '@pos/shared/aiAgent';
 import { IPC_PUSH_CHANNELS } from '@pos/shared/ipcChannels';
+import type { IpcWirePayload } from '@pos/shared/json';
 import type { MemoryCommand, MemoryCommandResult, ProactiveReminderEvent } from '@pos/shared/memory';
 import type { AiSettingsStore } from './aiSettingsStore';
 import type { Logger } from './logger';
@@ -39,6 +40,7 @@ function broadcastDueReminder(payload: ProactiveReminderEvent): void {
   if (Notification.isSupported()) {
     new Notification({ title: 'Maya Reminder', body: payload.reminder.text, silent: true }).show();
   }
+
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) {
       win.webContents.send(IPC_PUSH_CHANNELS.memoryReminderDue, payload);
@@ -72,6 +74,7 @@ export function createCoreSupervisor(
     if (child !== null) return child;
 
     const coreEntry = join(import.meta.dirname, 'core.js');
+
     const proc = utilityProcess.fork(coreEntry, [], {
       serviceName: 'Maya Core Agent & Relate Memory',
       stdio: 'pipe',
@@ -83,27 +86,34 @@ export function createCoreSupervisor(
 
     proc.stdout?.on('data', (chunk: Buffer) => {
       const line = chunk.toString('utf8').trim();
+
       if (line !== '') logger.debug('core stdout', { outputLength: line.length });
     });
 
     proc.stderr?.on('data', (chunk: Buffer) => {
       const line = chunk.toString('utf8').trim();
+
       if (line !== '') logger.warn('core stderr', { outputLength: line.length });
     });
 
-    proc.on('message', (raw: unknown) => {
+    proc.on('message', (raw: IpcWirePayload) => {
       const parsed = coreToMainMessageSchema.safeParse(raw);
+
       if (!parsed.success) {
         logger.warn('Dropped malformed message from core utilityProcess');
+
         return;
       }
+
       const msg = parsed.data;
+
       if (msg.type === 'stream_event') {
         broadcastAgentEvent(msg.event);
       } else if (msg.type === 'reminder_due') {
         broadcastDueReminder(msg.payload);
       } else if (msg.type === 'memory_result') {
         const pending = pendingMemoryCalls.get(msg.requestId);
+
         if (pending !== undefined) {
           clearTimeout(pending.timer);
           pendingMemoryCalls.delete(msg.requestId);
@@ -111,6 +121,7 @@ export function createCoreSupervisor(
         }
       } else if (msg.type === 'memory_error') {
         const pending = pendingMemoryCalls.get(msg.requestId);
+
         if (pending !== undefined) {
           clearTimeout(pending.timer);
           pendingMemoryCalls.delete(msg.requestId);
@@ -122,22 +133,26 @@ export function createCoreSupervisor(
     proc.on('exit', (code) => {
       child = null;
       failPendingMemoryCalls('Core process exited while executing Relate memory command');
+
       if (!shuttingDown) {
         logger.warn('Core utilityProcess exited unexpectedly; scheduling restart', { code });
         restartTimer = setTimeout(() => {
           restartTimer = null;
+
           if (!shuttingDown) ensureSpawned();
         }, 500);
       }
     });
 
     child = proc;
+
     return proc;
   };
 
   const postToCore = (msg: MainToCoreMessage): boolean => {
     const proc = ensureSpawned();
     proc.postMessage(msg);
+
     return true;
   };
 
@@ -146,6 +161,7 @@ export function createCoreSupervisor(
   return {
     async runChatTurn(input: AgentRunChatInput): Promise<boolean> {
       const resolvedConfig = await aiSettingsStore.resolveRuntimeConfig();
+
       return postToCore({
         type: 'run_chat',
         input,
@@ -156,13 +172,16 @@ export function createCoreSupervisor(
     cancelChatTurn(requestId: string): boolean {
       if (child === null) return false;
       child.postMessage({ type: 'cancel_chat', requestId });
+
       return true;
     },
 
     async executeMemoryCommand(command: MemoryCommand): Promise<MemoryCommandResult> {
       const requestId = crypto.randomUUID();
+
       const resolvedConfig =
         command.kind === 'ingest_turn' ? await aiSettingsStore.resolveRuntimeConfig() : undefined;
+
       const timeoutMs =
         command.kind === 'ingest_turn' ? MEMORY_INGEST_TIMEOUT_MS : MEMORY_COMMAND_TIMEOUT_MS;
 
@@ -173,22 +192,30 @@ export function createCoreSupervisor(
         }, timeoutMs);
 
         pendingMemoryCalls.set(requestId, { resolve, reject, timer });
-        postToCore({
+
+        const memoryMessage: Extract<MainToCoreMessage, { type: 'memory_command' }> = {
           type: 'memory_command',
           requestId,
           command,
-          ...(resolvedConfig !== undefined ? { resolvedConfig } : {}),
-        });
+        };
+
+        if (resolvedConfig !== undefined) {
+          memoryMessage.resolvedConfig = resolvedConfig;
+        }
+
+        postToCore(memoryMessage);
       });
     },
 
     async shutdown(): Promise<void> {
       shuttingDown = true;
       failPendingMemoryCalls('Application shutting down');
+
       if (restartTimer !== null) {
         clearTimeout(restartTimer);
         restartTimer = null;
       }
+
       if (child === null) return;
       const active = child;
       child = null;
@@ -198,6 +225,7 @@ export function createCoreSupervisor(
           active.kill();
           resolve();
         }, 2_000);
+
         active.once('exit', () => {
           clearTimeout(timeout);
           resolve();

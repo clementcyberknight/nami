@@ -3,9 +3,15 @@ import {
   AI_MODEL_OPTIONS,
   AI_PROVIDER_IDS,
   type AiProviderId,
+  type SaveAiSdkSettingsInput,
 } from '@pos/shared/aiAgent';
 import { formatBpsPercent, parsePercentToBps } from '@pos/shared/money';
-import { ZOOM_VOICE_IDS, ZOOM_VOICE_OPTIONS, type ZoomVoiceId } from '@pos/shared/voiceAgent';
+import {
+  ZOOM_VOICE_IDS,
+  ZOOM_VOICE_OPTIONS,
+  type SaveVoiceAgentSettingsInput,
+  type ZoomVoiceId,
+} from '@pos/shared/voiceAgent';
 import { Chip } from '@/components/base/badges/chip';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
@@ -53,6 +59,7 @@ function isAiProviderId(value: unknown): value is AiProviderId {
 function PosSettingsForm() {
   const close = useModalClose();
   const { taxRateBps, setTaxRateBps } = useStoreOperations();
+
   const {
     voiceSettings,
     isSettingsLoading,
@@ -70,6 +77,7 @@ function PosSettingsForm() {
   const [preferredProvider, setPreferredProvider] = useState<AiProviderId>(
     aiSettings.preferredProvider,
   );
+
   const [ollamaModel, setOllamaModel] = useState(aiSettings.ollamaModel);
   const [deepseekApiKey, setDeepseekApiKey] = useState('');
   const [clearDeepseekKey, setClearDeepseekKey] = useState(false);
@@ -84,8 +92,10 @@ function PosSettingsForm() {
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     const parsedTax = parsePercentToBps(taxInput);
+
     if (parsedTax === null) {
       setError('Enter a tax rate between 0% and 50% (up to 2 decimals)');
+
       return;
     }
 
@@ -93,36 +103,57 @@ function PosSettingsForm() {
     setError(null);
     setTaxRateBps(parsedTax);
 
+    const voiceInput: SaveVoiceAgentSettingsInput = {
+      voice,
+      providerType: voiceSettings.providerType,
+      providerModel: voiceSettings.providerModel,
+    };
+
+    if (zoomApiKey.trim() !== '') {
+      voiceInput.zoomApiKey = zoomApiKey.trim();
+    } else if (clearSavedZoomKey) {
+      voiceInput.clearZoomApiKey = true;
+    }
+
+    const aiInput: SaveAiSdkSettingsInput = {
+      preferredProvider,
+      ollamaBaseUrl: aiSettings.ollamaBaseUrl,
+      ollamaModel: ollamaModel.trim() || 'qwen2.5:3b',
+      deepseekModel: aiSettings.deepseekModel,
+      openaiModel: aiSettings.openaiModel,
+    };
+
+    if (deepseekApiKey.trim() !== '') {
+      aiInput.deepseekApiKey = deepseekApiKey.trim();
+    } else if (clearDeepseekKey) {
+      aiInput.clearDeepseekApiKey = true;
+    }
+
+    if (openaiApiKey.trim() !== '') {
+      aiInput.openaiApiKey = openaiApiKey.trim();
+    } else if (clearOpenaiKey) {
+      aiInput.clearOpenaiApiKey = true;
+    }
+
     const [voiceRes, aiRes] = await Promise.all([
-      saveVoiceSettings({
-        voice,
-        providerType: voiceSettings.providerType,
-        providerModel: voiceSettings.providerModel,
-        ...(zoomApiKey.trim() !== '' ? { zoomApiKey: zoomApiKey.trim() } : {}),
-        ...(clearSavedZoomKey && zoomApiKey.trim() === '' ? { clearZoomApiKey: true } : {}),
-      }),
-      saveAiSettings({
-        preferredProvider,
-        ollamaBaseUrl: aiSettings.ollamaBaseUrl,
-        ollamaModel: ollamaModel.trim() || 'qwen2.5:3b',
-        deepseekModel: aiSettings.deepseekModel,
-        openaiModel: aiSettings.openaiModel,
-        ...(deepseekApiKey.trim() !== '' ? { deepseekApiKey: deepseekApiKey.trim() } : {}),
-        ...(clearDeepseekKey && deepseekApiKey.trim() === '' ? { clearDeepseekApiKey: true } : {}),
-        ...(openaiApiKey.trim() !== '' ? { openaiApiKey: openaiApiKey.trim() } : {}),
-        ...(clearOpenaiKey && openaiApiKey.trim() === '' ? { clearOpenaiApiKey: true } : {}),
-      }),
+      saveVoiceSettings(voiceInput),
+      saveAiSettings(aiInput),
     ]);
 
     setIsSaving(false);
+
     if (!voiceRes.ok) {
       setError(voiceRes.error.message);
+
       return;
     }
+
     if (!aiRes.ok) {
       setError(aiRes.error.message);
+
       return;
     }
+
     close();
   };
 
@@ -174,6 +205,7 @@ function PosSettingsForm() {
               <div className="flex flex-wrap items-center gap-1.5">
                 {TAX_PRESETS.map((bps) => {
                   const label = `${formatBpsInput(bps)}%`;
+
                   return (
                     <Button
                       key={bps}
@@ -239,6 +271,7 @@ function PosSettingsForm() {
                 value={deepseekApiKey}
                 onChange={(value) => {
                   setDeepseekApiKey(value);
+
                   if (value.trim() !== '') setClearDeepseekKey(false);
                 }}
               />
@@ -269,6 +302,7 @@ function PosSettingsForm() {
                 value={openaiApiKey}
                 onChange={(value) => {
                   setOpenaiApiKey(value);
+
                   if (value.trim() !== '') setClearOpenaiKey(false);
                 }}
               />
@@ -314,6 +348,7 @@ function PosSettingsForm() {
                 value={zoomApiKey}
                 onChange={(value) => {
                   setZoomApiKey(value);
+
                   if (value.trim() !== '') setClearSavedZoomKey(false);
                 }}
                 hint={

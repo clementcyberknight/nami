@@ -5,11 +5,13 @@ import { resolveAppStoragePaths } from './dataPaths';
 describe('resolveAppStoragePaths', () => {
   it('defaults dataDir to <repoRoot>/data in dev even when launched from the desktop workspace', () => {
     const repoRoot = resolve('/workspace/intuition');
+
     const fromRoot = resolveAppStoragePaths({
       isPackaged: false,
       cwd: repoRoot,
       userDataDir: resolve('/appdata/Maya'),
     });
+
     const fromDesktop = resolveAppStoragePaths({
       isPackaged: false,
       cwd: join(repoRoot, 'desktop'),
@@ -24,6 +26,7 @@ describe('resolveAppStoragePaths', () => {
 
   it('defaults dataDir to <userDataDir>/data in packaged builds', () => {
     const userDataDir = resolve('/appdata/Maya');
+
     const paths = resolveAppStoragePaths({
       isPackaged: true,
       cwd: resolve('/Program Files/Maya'),

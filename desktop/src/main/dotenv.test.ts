@@ -2,22 +2,30 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { LogContext } from '@pos/shared/json';
 import { loadLocalEnvFiles } from './dotenv';
 import type { Logger } from './logger';
 
 interface CapturedLog {
   readonly level: 'debug' | 'info' | 'warn' | 'error';
   readonly message: string;
-  readonly context: Readonly<Record<string, unknown>> | undefined;
+  readonly context: LogContext | undefined;
 }
 
-function createFakeLogger(): { readonly logger: Logger; readonly entries: CapturedLog[] } {
+interface FakeLoggerHarness {
+  readonly logger: Logger;
+  readonly entries: CapturedLog[];
+}
+
+function createFakeLogger(): FakeLoggerHarness {
   const entries: CapturedLog[] = [];
+
   const push =
     (level: CapturedLog['level']) =>
-    (message: string, context?: Readonly<Record<string, unknown>>): void => {
+    (message: string, context?: LogContext): void => {
       entries.push({ level, message, context });
     };
+
   return {
     entries,
     logger: {
@@ -37,6 +45,7 @@ describe('loadLocalEnvFiles', () => {
     for (const key of touchedKeys) {
       Reflect.deleteProperty(process.env, key);
     }
+
     for (const dir of createdDirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -68,10 +77,12 @@ describe('loadLocalEnvFiles', () => {
     const res = loadLocalEnvFiles(childDir, logger);
 
     expect(res.ok).toBe(true);
+
     if (res.ok) {
       expect(res.data.loadedFiles.length).toBe(2);
       expect(res.data.skippedLines).toBe(1);
     }
+
     expect(process.env.MAYA_TEST_KEY_A).toBe('from_local');
     expect(process.env.MAYA_TEST_KEY_B).toBe('hello_world');
     expect(process.env.MAYA_TEST_EXISTING).toBe('keep_me');
@@ -90,9 +101,11 @@ describe('loadLocalEnvFiles', () => {
     const res = loadLocalEnvFiles(childDir, logger);
 
     expect(res.ok).toBe(false);
+
     if (!res.ok) {
       expect(res.error.code).toBe('INTERNAL');
     }
+
     const errorEntries = entries.filter((entry) => entry.level === 'error');
     expect(errorEntries.length).toBe(1);
     expect(errorEntries[0]?.message).toBe('Failed to read local environment file');

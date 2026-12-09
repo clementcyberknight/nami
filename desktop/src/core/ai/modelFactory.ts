@@ -21,14 +21,17 @@ export type SelectedModelEngine =
 
 async function isOllamaReachable(baseUrl: string): Promise<boolean> {
   const cleanRoot = baseUrl.replace(/\/v1\/?$/, '').replace(/\/$/, '');
+
   try {
     const res = await fetch(`${cleanRoot}/api/tags`, {
       method: 'GET',
       signal: AbortSignal.timeout(650),
     });
+
     return res.ok;
   } catch (err: unknown) {
     logger.debug('Local Ollama runtime not reachable during probe', describeCoreError(err));
+
     return false;
   }
 }
@@ -39,6 +42,7 @@ function buildDeepseekModel(apiKey: string, modelId: string): SelectedModelEngin
     baseURL: 'https://api.deepseek.com/v1',
     apiKey,
   });
+
   return {
     kind: 'ai_sdk',
     model: provider.chatModel(modelId),
@@ -52,6 +56,7 @@ function buildOpenaiModel(apiKey: string, modelId: string): SelectedModelEngine 
     baseURL: 'https://api.openai.com/v1',
     apiKey,
   });
+
   return {
     kind: 'ai_sdk',
     model: provider.chatModel(modelId),
@@ -63,11 +68,13 @@ function buildOllamaModel(baseUrl: string, modelId: string): SelectedModelEngine
   const normalizedUrl = baseUrl.endsWith('/v1')
     ? baseUrl
     : `${baseUrl.replace(/\/$/, '')}/v1`;
+
   const provider = createOpenAICompatible({
     name: 'ollama',
     baseURL: normalizedUrl,
     apiKey: 'ollama',
   });
+
   return {
     kind: 'ai_sdk',
     model: provider.chatModel(modelId),
@@ -93,6 +100,7 @@ export async function resolveLanguageModel(
     if (config.deepseekApiKey !== null && config.deepseekApiKey.trim() !== '') {
       return buildDeepseekModel(config.deepseekApiKey, config.deepseekModel);
     }
+
     return { kind: 'instant_fallback', label: 'Maya Instant Engine (DeepSeek key unset)' };
   }
 
@@ -100,6 +108,7 @@ export async function resolveLanguageModel(
     if (config.openaiApiKey !== null && config.openaiApiKey.trim() !== '') {
       return buildOpenaiModel(config.openaiApiKey, config.openaiModel);
     }
+
     return { kind: 'instant_fallback', label: 'Maya Instant Engine (OpenAI key unset)' };
   }
 
@@ -107,6 +116,7 @@ export async function resolveLanguageModel(
     if (await isOllamaReachable(config.ollamaBaseUrl)) {
       return buildOllamaModel(config.ollamaBaseUrl, config.ollamaModel);
     }
+
     return { kind: 'instant_fallback', label: 'Maya Instant Engine (Ollama offline)' };
   }
 
@@ -114,11 +124,14 @@ export async function resolveLanguageModel(
   if (config.deepseekApiKey !== null && config.deepseekApiKey.trim() !== '') {
     return buildDeepseekModel(config.deepseekApiKey, config.deepseekModel);
   }
+
   if (config.openaiApiKey !== null && config.openaiApiKey.trim() !== '') {
     return buildOpenaiModel(config.openaiApiKey, config.openaiModel);
   }
+
   if (await isOllamaReachable(config.ollamaBaseUrl)) {
     return buildOllamaModel(config.ollamaBaseUrl, config.ollamaModel);
   }
+
   return { kind: 'instant_fallback', label: 'Maya Instant Engine' };
 }

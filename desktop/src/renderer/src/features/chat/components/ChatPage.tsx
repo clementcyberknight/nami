@@ -60,10 +60,13 @@ function isAiProviderId(value: unknown): value is AiProviderId {
 
 function firstNameFromOwner(ownerName: string): string {
   const trimmed = ownerName.trim();
+
   if (trimmed === '' || trimmed.toLowerCase() === 'operator') {
     return 'there';
   }
+
   const first = trimmed.split(/\s+/)[0];
+
   return first !== undefined && first !== '' ? first : 'there';
 }
 
@@ -290,6 +293,7 @@ function MessageRow({
 
 export function ChatPage() {
   const { activeThread } = useChatThreads();
+
   const {
     voiceActive,
     isChatThinking,
@@ -300,6 +304,7 @@ export function ChatPage() {
     stopChatTurn,
     toggleVoiceSession,
   } = useMayaAgent();
+
   const { businessName, ownerName, setSettingsOpen } = useNavigation();
 
   const [draft, setDraft] = useState('');
@@ -314,6 +319,7 @@ export function ChatPage() {
 
   const submitPrompt = async (text: string): Promise<void> => {
     const trimmed = text.trim();
+
     if (!trimmed || isChatThinking) return;
     setDraft('');
     await sendChatMessage(trimmed);

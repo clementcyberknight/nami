@@ -14,8 +14,10 @@ const SALE_COUNT: Readonly<Record<Timeframe, number>> = { today: 14, '7d': 40, '
 /** Deterministic pseudo-random sequence so the sample stays stable between renders. */
 function sequence(seed: number): () => number {
   let state = seed;
+
   return () => {
     state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+
     return state / 2_147_483_648;
   };
 }
@@ -27,6 +29,7 @@ export function getSampleSales(timeframe: Timeframe, now: Date): readonly Sale[]
 
   return Array.from({ length: count }, (_, index) => {
     const itemCount = 1 + Math.floor(next() * 6);
+
     return {
       id: `${timeframe}-${String(index)}`,
       orderNumber: `#${String(1048 - index)}`,

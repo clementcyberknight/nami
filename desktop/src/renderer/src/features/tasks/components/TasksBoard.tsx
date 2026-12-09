@@ -44,8 +44,10 @@ export function TasksBoard() {
   const handleCardMove = useCallback(
     (id: string, offset: -1 | 1): void => {
       const task = tasks.find((candidate) => candidate.id === id);
+
       if (task === undefined) return;
       const next = adjacentStatus(task.status, offset);
+
       if (next === null) return;
       moveTask(id, next);
       // The card remounts in its new column, so hand focus back to it.

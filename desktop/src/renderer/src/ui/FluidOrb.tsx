@@ -90,27 +90,35 @@ const FALLBACK_RGB: readonly [number, number, number] = [0, 0.32, 1];
 
 function hexToRgb(hex: string): readonly [number, number, number] {
   let digits = hex.replace('#', '').trim();
+
   if (digits.length === 3) {
     digits = digits
       .split('')
       .map((char) => char + char)
       .join('');
   }
+
   const value = parseInt(digits, 16);
+
   if (digits.length !== 6 || Number.isNaN(value)) return FALLBACK_RGB;
+
   return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
 }
 
 function compile(gl: WebGLRenderingContext, type: number, source: string): WebGLShader | null {
   const shader = gl.createShader(type);
+
   if (shader === null) return null;
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
+
   if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
     console.error('Orb shader failed to compile', gl.getShaderInfoLog(shader));
     gl.deleteShader(shader);
+
     return null;
   }
+
   return shader;
 }
 
@@ -120,23 +128,29 @@ export function FluidOrb({ size = 240, color = '#0040E0', colorTop = '#5B9BFF', 
 
   useEffect(() => {
     const canvas = canvasRef.current;
+
     if (canvas === null) return;
 
     const gl = canvas.getContext('webgl', { antialias: true, alpha: true });
+
     if (gl === null) return;
 
     const program = gl.createProgram();
     const vert = compile(gl, gl.VERTEX_SHADER, VERT);
     const frag = compile(gl, gl.FRAGMENT_SHADER, FRAG);
+
     if (vert === null || frag === null) return;
 
     gl.attachShader(program, vert);
     gl.attachShader(program, frag);
     gl.linkProgram(program);
+
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       console.error('Orb program failed to link', gl.getProgramInfoLog(program));
+
       return;
     }
+
     gl.useProgram(program);
 
     const buffer = gl.createBuffer();
@@ -167,8 +181,10 @@ export function FluidOrb({ size = 240, color = '#0040E0', colorTop = '#5B9BFF', 
     const render = (now: number): void => {
       gl.uniform1f(uTime, reduceMotion ? 0 : (now - start) / 1000);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+
       if (!reduceMotion) frame = requestAnimationFrame(render);
     };
+
     render(start);
 
     return () => {

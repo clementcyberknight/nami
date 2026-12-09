@@ -37,15 +37,18 @@ export function TasksProvider({ children }: { readonly children: ReactNode }) {
       in_progress: [],
       for_review: [],
     };
+
     for (const task of tasks) {
       grouped[task.status].push(task);
     }
+
     return grouped;
   }, [tasks]);
 
   const addTask = useCallback((input: NewTaskInput): Task => {
     const task: Task = { ...input, id: crypto.randomUUID() };
     dispatch({ type: 'add', task });
+
     return task;
   }, []);
 
@@ -63,8 +66,10 @@ export function TasksProvider({ children }: { readonly children: ReactNode }) {
 
 export function useTasks(): TasksContextValue {
   const context = useContext(TasksContext);
+
   if (context === null) {
     throw new Error('useTasks must be used inside a TasksProvider');
   }
+
   return context;
 }

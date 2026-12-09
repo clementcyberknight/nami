@@ -2,9 +2,16 @@ import { Chip, type ChipColor } from '@/components/base/badges/chip';
 import type { ExpiringProduct } from '../types';
 import { SurfaceCard } from '@/ui/SurfaceCard';
 
-function expiryChip(daysLeft: number): { label: string; color: ChipColor } {
+interface ExpiryChipDisplay {
+  readonly label: string;
+  readonly color: ChipColor;
+}
+
+function expiryChip(daysLeft: number): ExpiryChipDisplay {
   if (daysLeft <= 0) return { label: 'Today', color: 'rose' };
+
   if (daysLeft === 1) return { label: 'Tomorrow', color: 'orange' };
+
   return { label: `${String(daysLeft)} days`, color: daysLeft <= 3 ? 'yellow' : 'neutral' };
 }
 
@@ -17,6 +24,7 @@ export function ExpiringProductsCard({ products }: { readonly products: readonly
         <ul className="flex flex-col divide-y divide-separator-border">
           {products.map((product) => {
             const chip = expiryChip(product.daysLeft);
+
             return (
               <li
                 key={product.id}

@@ -29,6 +29,7 @@ function mergedSalesForTimeframe(
 ): readonly Sale[] {
   const sample = getSampleSales(timeframe, now);
   const combined = [...ctx.operations.recordedSales, ...sample];
+
   return combined.map((sale) =>
     ctx.operations.refundedSaleIds.has(sale.id) ? { ...sale, status: 'refunded' } : sale,
   );
@@ -37,25 +38,30 @@ function mergedSalesForTimeframe(
 export const handleSalesQueryRecords: AgentToolHandler = (ctx, args, now) => {
   const tfArg = readString(args, 'timeframe');
   const timeframe: Timeframe = isTimeframe(tfArg) ? tfArg : ctx.navigation.salesTimeframe;
+
   if (isTimeframe(tfArg)) {
     ctx.navigation.setSalesTimeframe(tfArg);
   }
 
   const paymentArg = readString(args, 'payment_filter')?.toLowerCase();
+
   if (paymentArg !== undefined && isSalesPaymentFilter(paymentArg)) {
     ctx.navigation.setSalesPaymentFilter(paymentArg);
   }
 
   const orderQueryRaw = readString(args, 'order_query');
+
   if (orderQueryRaw !== undefined) {
     ctx.navigation.setSalesSearchQuery(orderQueryRaw);
   }
+
   if (readBoolean(args, 'navigate') === true) {
     ctx.navigation.setActivePage('sales');
   }
 
   const allSales = mergedSalesForTimeframe(ctx, timeframe, now);
   const needle = (orderQueryRaw ?? '').toLowerCase().replace('#', '').trim();
+
   const paymentFilter =
     paymentArg !== undefined && isSalesPaymentFilter(paymentArg)
       ? paymentArg
@@ -70,6 +76,7 @@ export const handleSalesQueryRecords: AgentToolHandler = (ctx, args, now) => {
   const paid = filtered.filter((sale) => sale.status === 'paid');
   const refunded = filtered.length - paid.length;
   const revenueCents = paid.reduce((sum, sale) => sum + sale.totalCents, 0);
+
   const recentText = filtered
     .slice(0, 4)
     .map(
@@ -79,6 +86,7 @@ export const handleSalesQueryRecords: AgentToolHandler = (ctx, args, now) => {
     .join('; ');
 
   const periodLabel = TIMEFRAME_LABELS[timeframe];
+
   return {
     ok: true,
     message:
@@ -106,6 +114,7 @@ export const handleSalesQueryRecords: AgentToolHandler = (ctx, args, now) => {
 export const handleSalesRefundOrder: AgentToolHandler = (ctx, args, now) => {
   const rawOrder = readString(args, 'order_number') ?? '';
   const cleanDigits = rawOrder.replace('#', '').trim().toLowerCase();
+
   if (!cleanDigits) {
     return {
       ok: false,
@@ -115,18 +124,22 @@ export const handleSalesRefundOrder: AgentToolHandler = (ctx, args, now) => {
   }
 
   const allSales = mergedSalesForTimeframe(ctx, ctx.navigation.salesTimeframe, now);
+
   const target = allSales.find(
     (sale) => sale.orderNumber.replace('#', '').toLowerCase() === cleanDigits,
   );
+
   if (target === undefined) {
     return { ok: false, message: `Could not find order #${cleanDigits} in Sales.`, payload: { ok: false } };
   }
+
   if (target.status === 'refunded') {
     return { ok: false, message: `Order ${target.orderNumber} has already been refunded.`, payload: { ok: false } };
   }
 
   const restock = readBoolean(args, 'restock') ?? true;
   const confirmed = readBoolean(args, 'confirmed') === true;
+
   if (!confirmed) {
     return {
       ok: true,
@@ -141,6 +154,7 @@ export const handleSalesRefundOrder: AgentToolHandler = (ctx, args, now) => {
   }
 
   ctx.operations.refundSale(target.id, restock);
+
   return {
     ok: true,
     message: `Refunded order ${target.orderNumber} (${formatMoney(target.totalCents)})${restock ? ' and restored stock to Inventory' : ''}.`,
@@ -156,9 +170,11 @@ export const handleSalesRefundOrder: AgentToolHandler = (ctx, args, now) => {
 
 export const handleTasksList: AgentToolHandler = (ctx, args) => {
   const statusArg = readString(args, 'status')?.toLowerCase();
+
   if (readBoolean(args, 'navigate') === true) {
     ctx.navigation.setActivePage('tasks');
   }
+
   const list =
     statusArg !== undefined && statusArg !== 'all' && isTaskStatus(statusArg)
       ? ctx.tasks.tasksByStatus[statusArg]
@@ -176,6 +192,7 @@ export const handleTasksList: AgentToolHandler = (ctx, args) => {
     .slice(0, 8)
     .map((task) => `${task.title} [${TASK_COLUMN_LABELS[task.status]}, ${task.priority}]`)
     .join('; ');
+
   return {
     ok: true,
     message: `${String(list.length)} task${list.length === 1 ? '' : 's'}: ${summary}.`,
@@ -196,9 +213,11 @@ export const handleTasksList: AgentToolHandler = (ctx, args) => {
 
 export const handleTasksCreate: AgentToolHandler = (ctx, args) => {
   const title = readString(args, 'title') ?? '';
+
   if (!title) {
     return { ok: false, message: 'Provide a title for the task.', payload: { ok: false } };
   }
+
   const description = readString(args, 'description') ?? '';
   const statusRaw = readString(args, 'status')?.toLowerCase();
   const status: TaskStatus = isTaskStatus(statusRaw) ? statusRaw : 'todo';
@@ -208,10 +227,11 @@ export const handleTasksCreate: AgentToolHandler = (ctx, args) => {
   const dueDate = dueRaw !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(dueRaw) ? dueRaw : null;
 
   const created = ctx.tasks.addTask({ title, description, status, priority, dueDate });
+
   return {
     ok: true,
     message: `Created task "${created.title}" in ${TASK_COLUMN_LABELS[created.status]} (${created.priority} priority).`,
-    payload: { ok: true, task: created },
+    payload: { ok: true, task: { ...created } },
     badge: makeBadge(`Task · ${created.title}`, 'lime'),
   };
 };
@@ -219,6 +239,7 @@ export const handleTasksCreate: AgentToolHandler = (ctx, args) => {
 export const handleTasksMove: AgentToolHandler = (ctx, args) => {
   const query = readString(args, 'query') ?? '';
   const statusRaw = readString(args, 'status')?.toLowerCase();
+
   if (!query || !isTaskStatus(statusRaw)) {
     return {
       ok: false,
@@ -226,14 +247,19 @@ export const handleTasksMove: AgentToolHandler = (ctx, args) => {
       payload: { ok: false },
     };
   }
+
   const needle = query.toLowerCase();
+
   const match = ctx.tasks.tasks.find(
     (task) => task.id === query || task.title.toLowerCase().includes(needle),
   );
+
   if (match === undefined) {
     return { ok: false, message: `No task matched "${query}".`, payload: { ok: false } };
   }
+
   ctx.tasks.moveTask(match.id, statusRaw);
+
   return {
     ok: true,
     message: `Moved "${match.title}" to ${TASK_COLUMN_LABELS[statusRaw]}.`,

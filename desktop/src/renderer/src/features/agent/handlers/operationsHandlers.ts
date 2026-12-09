@@ -16,9 +16,11 @@ export const handlePosOpenShift: AgentToolHandler = (ctx, args) => {
       payload: { ok: false },
     };
   }
+
   const floatDollars = readNumber(args, 'opening_cash_dollars') ?? 200;
   const floatCents = dollarsToMinor(floatDollars);
   ctx.operations.openShift(floatCents);
+
   return {
     ok: true,
     message: `Opened a new POS shift with an opening cash drawer float of ${formatMoney(floatCents)}.`,
@@ -35,8 +37,10 @@ export const handlePosCloseShift: AgentToolHandler = (ctx, args) => {
       payload: { ok: false },
     };
   }
+
   const summary = ctx.operations.shiftSummary;
   const confirmed = readBoolean(args, 'confirmed') === true;
+
   if (!confirmed) {
     return {
       ok: true,
@@ -50,7 +54,9 @@ export const handlePosCloseShift: AgentToolHandler = (ctx, args) => {
       },
     };
   }
+
   ctx.operations.closeShift();
+
   return {
     ok: true,
     message: `Closed the POS shift. Final tally: ${String(summary.orderCount)} orders, ${formatMoney(summary.grossCents)} gross sales, ${formatMoney(summary.expectedDrawerCents)} expected cash in drawer.`,
@@ -66,6 +72,7 @@ export const handlePosCloseShift: AgentToolHandler = (ctx, args) => {
 
 export const handlePosSetTaxRate: AgentToolHandler = (ctx, args) => {
   const ratePercent = readNumber(args, 'rate_percent');
+
   if (ratePercent === undefined) {
     return {
       ok: false,
@@ -73,7 +80,9 @@ export const handlePosSetTaxRate: AgentToolHandler = (ctx, args) => {
       payload: { ok: false },
     };
   }
+
   const bps = parsePercentToBps(String(ratePercent));
+
   if (bps === null) {
     return {
       ok: false,
@@ -81,8 +90,10 @@ export const handlePosSetTaxRate: AgentToolHandler = (ctx, args) => {
       payload: { ok: false },
     };
   }
+
   ctx.operations.setTaxRateBps(bps);
   const formatted = formatBpsPercent(bps);
+
   return {
     ok: true,
     message: `Updated POS sales tax rate to ${formatted}.`,

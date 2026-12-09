@@ -1,5 +1,3 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import { z } from 'zod';
 import {
   aiProviderIdSchema,
@@ -7,7 +5,12 @@ import {
   type AiSdkSettings,
   type SaveAiSdkSettingsInput,
 } from '@pos/shared/aiAgent';
-import { describeError, type Logger } from './logger';
+import {
+  readValidatedJsonFile,
+  resolveSecretUpdate,
+  writeJsonFileAtomic,
+} from './jsonFileStore';
+import type { Logger } from './logger';
 
 const persistedAiSettingsSchema = z.object({
   preferredProvider: aiProviderIdSchema,
@@ -18,6 +21,7 @@ const persistedAiSettingsSchema = z.object({
   deepseekApiKey: z.string().optional(),
   openaiApiKey: z.string().optional(),
 });
+
 type PersistedAiSettings = z.infer<typeof persistedAiSettingsSchema>;
 
 export interface ResolvedAiRuntimeConfig {
@@ -38,16 +42,15 @@ export interface AiSettingsStore {
 
 function maskSecret(secret: string | null): string | null {
   if (secret === null || secret.length === 0) return null;
-  if (secret.length <= 6) return '••••••';
-  return `••••••••${secret.slice(-4)}`;
-}
 
-function isNotFoundError(err: unknown): boolean {
-  return err instanceof Error && 'code' in err && err.code === 'ENOENT';
+  if (secret.length <= 6) return '••••••';
+
+  return `••••••••${secret.slice(-4)}`;
 }
 
 function nonEmptyEnv(raw: string | undefined): string | null {
   const trimmed = raw?.trim() ?? '';
+
   return trimmed.length > 0 ? trimmed : null;
 }
 
@@ -61,40 +64,35 @@ function defaultPersisted(): PersistedAiSettings {
   };
 }
 
+interface ResolvedApiKeys {
+  readonly deepseek: string | null;
+  readonly openai: string | null;
+}
+
+function resolveApiKeys(persisted: PersistedAiSettings): ResolvedApiKeys {
+  const customDs = persisted.deepseekApiKey?.trim() ?? '';
+  const envDs = process.env.DEEPSEEK_API_KEY?.trim() ?? '';
+  const deepseek = customDs.length > 0 ? customDs : envDs.length > 0 ? envDs : null;
+
+  const customOa = persisted.openaiApiKey?.trim() ?? '';
+  const envOa = process.env.OPENAI_API_KEY?.trim() ?? '';
+  const openai = customOa.length > 0 ? customOa : envOa.length > 0 ? envOa : null;
+
+  return { deepseek, openai };
+}
+
 export function createAiSettingsStore(filePath: string, logger: Logger): AiSettingsStore {
-  const loadPersisted = async (): Promise<PersistedAiSettings> => {
-    const fallback = defaultPersisted();
-    try {
-      const raw = await readFile(filePath, 'utf8');
-      const parsedJson: unknown = JSON.parse(raw);
-      const validated = persistedAiSettingsSchema.safeParse(parsedJson);
-      if (!validated.success) {
-        logger.warn('Stored AI SDK settings failed validation; reverting to defaults');
-        return fallback;
-      }
-      return validated.data;
-    } catch (err: unknown) {
-      if (!isNotFoundError(err)) {
-        logger.error('Failed to read AI SDK settings', describeError(err));
-      }
-      return fallback;
-    }
-  };
-
-  const resolveKeys = (persisted: PersistedAiSettings) => {
-    const customDs = persisted.deepseekApiKey?.trim() ?? '';
-    const envDs = process.env.DEEPSEEK_API_KEY?.trim() ?? '';
-    const deepseek = customDs.length > 0 ? customDs : envDs.length > 0 ? envDs : null;
-
-    const customOa = persisted.openaiApiKey?.trim() ?? '';
-    const envOa = process.env.OPENAI_API_KEY?.trim() ?? '';
-    const openai = customOa.length > 0 ? customOa : envOa.length > 0 ? envOa : null;
-
-    return { deepseek, openai };
-  };
+  const loadPersisted = async (): Promise<PersistedAiSettings> =>
+    (await readValidatedJsonFile(
+      filePath,
+      persistedAiSettingsSchema,
+      logger,
+      'AI SDK settings',
+    )) ?? defaultPersisted();
 
   const toPublic = (persisted: PersistedAiSettings): AiSdkSettings => {
-    const { deepseek, openai } = resolveKeys(persisted);
+    const { deepseek, openai } = resolveApiKeys(persisted);
+
     return {
       preferredProvider: persisted.preferredProvider,
       ollamaBaseUrl: persisted.ollamaBaseUrl,
@@ -115,19 +113,18 @@ export function createAiSettingsStore(filePath: string, logger: Logger): AiSetti
 
     async saveSettings(input: SaveAiSdkSettingsInput): Promise<AiSdkSettings> {
       const current = await loadPersisted();
-      let nextDs = current.deepseekApiKey;
-      if (input.clearDeepseekApiKey === true) {
-        nextDs = undefined;
-      } else if (input.deepseekApiKey !== undefined && input.deepseekApiKey.trim() !== '') {
-        nextDs = input.deepseekApiKey.trim();
-      }
 
-      let nextOa = current.openaiApiKey;
-      if (input.clearOpenaiApiKey === true) {
-        nextOa = undefined;
-      } else if (input.openaiApiKey !== undefined && input.openaiApiKey.trim() !== '') {
-        nextOa = input.openaiApiKey.trim();
-      }
+      const nextDs = resolveSecretUpdate(
+        current.deepseekApiKey,
+        input.deepseekApiKey,
+        input.clearDeepseekApiKey,
+      );
+
+      const nextOa = resolveSecretUpdate(
+        current.openaiApiKey,
+        input.openaiApiKey,
+        input.clearOpenaiApiKey,
+      );
 
       const next: PersistedAiSettings = {
         preferredProvider: input.preferredProvider,
@@ -135,20 +132,21 @@ export function createAiSettingsStore(filePath: string, logger: Logger): AiSetti
         ollamaModel: input.ollamaModel,
         deepseekModel: input.deepseekModel,
         openaiModel: input.openaiModel,
-        ...(nextDs !== undefined ? { deepseekApiKey: nextDs } : {}),
-        ...(nextOa !== undefined ? { openaiApiKey: nextOa } : {}),
       };
 
-      await mkdir(dirname(filePath), { recursive: true });
-      const tmp = `${filePath}.tmp`;
-      await writeFile(tmp, JSON.stringify(next, null, 2), 'utf8');
-      await rename(tmp, filePath);
+      if (nextDs !== undefined) next.deepseekApiKey = nextDs;
+
+      if (nextOa !== undefined) next.openaiApiKey = nextOa;
+
+      await writeJsonFileAtomic(filePath, persistedAiSettingsSchema, next);
+
       return toPublic(next);
     },
 
     async resolveRuntimeConfig(): Promise<ResolvedAiRuntimeConfig> {
       const persisted = await loadPersisted();
-      const { deepseek, openai } = resolveKeys(persisted);
+      const { deepseek, openai } = resolveApiKeys(persisted);
+
       return {
         preferredProvider: persisted.preferredProvider,
         ollamaBaseUrl: persisted.ollamaBaseUrl,

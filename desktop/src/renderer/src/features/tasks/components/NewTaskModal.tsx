@@ -45,10 +45,13 @@ function NewTaskForm({ status, onCreate }: { readonly status: TaskStatus; readon
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const trimmed = title.trim();
+
     if (trimmed === '') {
       setTitleError('Enter a title');
+
       return;
     }
+
     onCreate({
       title: trimmed,
       description: description.trim(),

@@ -2,7 +2,25 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { formatBpsPercent } from '@pos/shared/money';
 import { useInventory } from '@/features/inventory';
 import { TAX_RATE_BPS } from '@/features/pos/domain';
-import type { PaymentMethod, Sale, SaleLineItem, SplitPaymentBreakdown } from '@/features/sales/types';
+import type {
+  PaymentMethod,
+  Sale,
+  SaleLineItem,
+  SaleStatus,
+  SplitPaymentBreakdown,
+} from '@/features/sales/types';
+
+interface MutableSale {
+  id: string;
+  orderNumber: string;
+  soldAt: string;
+  itemCount: number;
+  payment: PaymentMethod;
+  status: SaleStatus;
+  totalCents: number;
+  lines?: readonly SaleLineItem[];
+  splitBreakdown?: SplitPaymentBreakdown;
+}
 
 export interface ActiveShift {
   readonly id: string;
@@ -47,12 +65,14 @@ const StoreOperationsContext = createContext<StoreOperationsContextValue | null>
 export function StoreOperationsProvider({ children }: { readonly children: ReactNode }) {
   const { deductStock, restoreStock } = useInventory();
   const [taxRateBps, setTaxRateBps] = useState<number>(TAX_RATE_BPS);
+
   const [activeShift, setActiveShift] = useState<ActiveShift | null>(() => ({
     id: 'shift-initial',
     openedAt: new Date().toISOString(),
     openingCashCents: 20_000,
     salesIds: [],
   }));
+
   const [recordedSales, setRecordedSales] = useState<readonly Sale[]>([]);
   const [refundedSaleIds, setRefundedSaleIds] = useState<ReadonlySet<string>>(() => new Set());
   const nextOrderSequence = useRef(1049);
@@ -74,7 +94,8 @@ export function StoreOperationsProvider({ children }: { readonly children: React
     (input: RecordSaleInput): Sale => {
       const orderNumber = `#${String(nextOrderSequence.current)}`;
       nextOrderSequence.current += 1;
-      const sale: Sale = {
+
+      const sale: MutableSale = {
         id: crypto.randomUUID(),
         orderNumber,
         soldAt: new Date().toISOString(),
@@ -83,14 +104,18 @@ export function StoreOperationsProvider({ children }: { readonly children: React
         status: 'paid',
         totalCents: input.totalCents,
         lines: input.lines,
-        ...(input.splitBreakdown !== undefined ? { splitBreakdown: input.splitBreakdown } : {}),
       };
+
+      if (input.splitBreakdown !== undefined) {
+        sale.splitBreakdown = input.splitBreakdown;
+      }
 
       deductStock(input.lines.map((line) => ({ itemId: line.itemId, quantity: line.quantity })));
       setRecordedSales((current) => [sale, ...current]);
       setActiveShift((current) =>
         current === null ? null : { ...current, salesIds: [...current.salesIds, sale.id] },
       );
+
       return sale;
     },
     [deductStock],
@@ -102,11 +127,13 @@ export function StoreOperationsProvider({ children }: { readonly children: React
         if (current.has(saleId)) return current;
         const next = new Set(current);
         next.add(saleId);
+
         return next;
       });
 
       if (!restock) return;
       const target = recordedSales.find((sale) => sale.id === saleId);
+
       if (target?.lines !== undefined && target.lines.length > 0) {
         restoreStock(target.lines.map((line) => ({ itemId: line.itemId, quantity: line.quantity })));
       }
@@ -125,6 +152,7 @@ export function StoreOperationsProvider({ children }: { readonly children: React
         expectedDrawerCents: 0,
       };
     }
+
     const idSet = new Set(activeShift.salesIds);
     const shiftSales = recordedSales.filter((sale) => idSet.has(sale.id));
     let grossCents = 0;
@@ -137,7 +165,9 @@ export function StoreOperationsProvider({ children }: { readonly children: React
         refundCount += 1;
         continue;
       }
+
       grossCents += sale.totalCents;
+
       if (sale.payment === 'split' && sale.splitBreakdown !== undefined) {
         cashCents += sale.splitBreakdown.cash;
         nonCashCents += sale.totalCents - sale.splitBreakdown.cash;
@@ -189,9 +219,11 @@ export function StoreOperationsProvider({ children }: { readonly children: React
 
 export function useStoreOperations(): StoreOperationsContextValue {
   const context = useContext(StoreOperationsContext);
+
   if (context === null) {
     throw new Error('useStoreOperations must be used inside a StoreOperationsProvider');
   }
+
   return context;
 }
 

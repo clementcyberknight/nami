@@ -29,8 +29,8 @@ export function WorkspaceSetupSkeleton({ businessName }: WorkspaceSetupSkeletonP
         <ProgressBar aria-label="Preparing workspace" isIndeterminate />
 
         <div className="grid grid-cols-2 gap-3">
-          <Skeleton shape="rect" className="h-16 w-full" />
-          <Skeleton shape="rect" className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
         </div>
         <SkeletonText lines={2} lineClassName="h-3.5" />
       </section>

@@ -31,5 +31,6 @@ export const PRIORITY_META: Readonly<Record<TaskPriority, { label: string; color
 
 export function adjacentStatus(status: TaskStatus, offset: -1 | 1): TaskStatus | null {
   const index = TASK_STATUSES.indexOf(status) + offset;
+
   return TASK_STATUSES[index] ?? null;
 }

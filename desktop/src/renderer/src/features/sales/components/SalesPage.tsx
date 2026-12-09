@@ -47,6 +47,7 @@ function buildStats(sales: readonly Sale[]): Stat[] {
   const nonCash = revenue - cash;
   const share = (part: number) => (revenue === 0 ? '0%' : `${String(Math.round((part / revenue) * 100))}%`);
   const refunds = sales.length - paid.length;
+
   return [
     { icon: RevenueIcon, label: 'Revenue', value: formatMoneyWhole(revenue), delta: `${formatCount(paid.length)} paid`, deltaColor: 'neutral' },
     {
@@ -63,6 +64,7 @@ function buildStats(sales: readonly Sale[]): Stat[] {
 
 export function SalesPage() {
   const { recordedSales, refundedSaleIds, refundSale } = useStoreOperations();
+
   const {
     salesTimeframe: timeframe,
     setSalesTimeframe: setTimeframe,
@@ -71,12 +73,14 @@ export function SalesPage() {
     salesSearchQuery: query,
     setSalesSearchQuery: setQuery,
   } = useNavigation();
+
   const [refundTarget, setRefundTarget] = useState<Sale | null>(null);
 
   const sampleSales = useMemo(() => getSampleSales(timeframe, new Date()), [timeframe]);
 
   const sales = useMemo<readonly Sale[]>(() => {
     const merged = [...recordedSales, ...sampleSales];
+
     return merged.map((sale) =>
       refundedSaleIds.has(sale.id) ? { ...sale, status: 'refunded' } : sale,
     );
@@ -86,6 +90,7 @@ export function SalesPage() {
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase().replace('#', '');
+
     return sales.filter(
       (sale) =>
         (payment === 'all' || sale.payment === payment) &&

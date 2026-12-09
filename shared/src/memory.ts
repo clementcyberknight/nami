@@ -10,7 +10,9 @@ export const MEMORY_TOPICS = [
   'VIP',
   'Compliance',
 ] as const;
+
 export type MemoryTopic = (typeof MEMORY_TOPICS)[number];
+
 export const memoryTopicSchema = z.enum(MEMORY_TOPICS);
 
 export const memoryFactSchema = z.object({
@@ -28,6 +30,7 @@ export const memoryFactSchema = z.object({
   episodeKind: z.string().nullable().optional(),
   evidenceText: z.string().nullable().optional(),
 });
+
 export type MemoryFact = z.infer<typeof memoryFactSchema>;
 
 export const memoryNoteSchema = z.object({
@@ -40,6 +43,7 @@ export const memoryNoteSchema = z.object({
   mentions: z.array(z.string()),
   createdAt: z.string(),
 });
+
 export type MemoryNote = z.infer<typeof memoryNoteSchema>;
 
 export const memoryReminderSchema = z.object({
@@ -55,6 +59,7 @@ export const memoryReminderSchema = z.object({
   triggeredByNote: z.string().nullable(),
   createdAt: z.string(),
 });
+
 export type MemoryReminder = z.infer<typeof memoryReminderSchema>;
 
 export const memoryGuestSchema = z.object({
@@ -66,6 +71,7 @@ export const memoryGuestSchema = z.object({
   recoveryContext: z.string(),
   updatedAt: z.string(),
 });
+
 export type MemoryGuest = z.infer<typeof memoryGuestSchema>;
 
 export const memorySupplierSchema = z.object({
@@ -76,6 +82,7 @@ export const memorySupplierSchema = z.object({
   schedule: z.string(),
   notes: z.string(),
 });
+
 export type MemorySupplier = z.infer<typeof memorySupplierSchema>;
 
 export const memoryGraphStatsSchema = z.object({
@@ -90,6 +97,7 @@ export const memoryGraphStatsSchema = z.object({
   episodeCount: z.number().int().min(0).optional(),
   toolCallAuditCount: z.number().int().min(0).optional(),
 });
+
 export type MemoryGraphStats = z.infer<typeof memoryGraphStatsSchema>;
 
 export const memoryBriefingSchema = z.object({
@@ -104,6 +112,7 @@ export const memoryBriefingSchema = z.object({
   guests: z.array(memoryGuestSchema),
   suppliers: z.array(memorySupplierSchema),
 });
+
 export type MemoryBriefing = z.infer<typeof memoryBriefingSchema>;
 
 export const memoryCommandSchema = z.discriminatedUnion('kind', [
@@ -188,6 +197,7 @@ export const memoryCommandSchema = z.discriminatedUnion('kind', [
     hadExplicitMemoryToolCall: z.boolean().optional(),
   }),
 ]);
+
 export type MemoryCommand = z.infer<typeof memoryCommandSchema>;
 
 export const memoryCommandResultSchema = z.object({
@@ -200,10 +210,12 @@ export const memoryCommandResultSchema = z.object({
   matchedGuests: z.array(memoryGuestSchema),
   matchedSuppliers: z.array(memorySupplierSchema),
 });
+
 export type MemoryCommandResult = z.infer<typeof memoryCommandResultSchema>;
 
 export const proactiveReminderEventSchema = z.object({
   reminder: memoryReminderSchema,
   spokenPrompt: z.string(),
 });
+
 export type ProactiveReminderEvent = z.infer<typeof proactiveReminderEventSchema>;

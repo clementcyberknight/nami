@@ -74,6 +74,7 @@ function SplitPaymentForm({
   readonly onConfirm: (breakdown: SplitPaymentBreakdown) => void;
 }) {
   const close = useModalClose();
+
   const [inputs, setInputs] = useState<Readonly<Record<SinglePaymentMethod, string>>>(() => ({
     cash: initialBreakdown !== null ? centsToInput(initialBreakdown.cash) : '',
     transfer: initialBreakdown !== null ? centsToInput(initialBreakdown.transfer) : '',
@@ -94,10 +95,12 @@ function SplitPaymentForm({
 
   for (const method of SINGLE_PAYMENT_METHODS) {
     const val = parsedValues[method];
+
     if (val === null) {
       hasInvalid = true;
     } else {
       validAmounts.push(val);
+
       if (val > 0) activeCount += 1;
     }
   }
@@ -110,6 +113,7 @@ function SplitPaymentForm({
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
+
     if (!isBalanced) return;
     onConfirm({
       cash: parsedValues.cash ?? 0,
@@ -156,6 +160,7 @@ function SplitPaymentForm({
             {SINGLE_PAYMENT_METHODS.map((method, index) => {
               const { label, icon: Icon } = CHANNEL_META[method];
               const isInvalid = parsedValues[method] === null;
+
               return (
                 <div key={method} className="grid grid-cols-[1fr_196px] items-center gap-3">
                   <div className="flex min-w-0 items-center gap-2.5">

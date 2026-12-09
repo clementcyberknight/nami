@@ -3,6 +3,13 @@ import { buildLiveDashboardData } from '@/features/dashboard/buildLiveDashboard'
 import { getSampleSales } from '@/features/sales/sampleData';
 import type { AgentAppController } from './toolTypes';
 
+interface MutableRestockInput {
+  itemId: string;
+  quantity: number;
+  expiresOn?: string | null;
+  note?: string;
+}
+
 /**
  * Builds an immutable, structured-clone-safe snapshot of live Maya workspace state
  * for the core `utilityProcess` Vercel AI SDK tools.
@@ -12,6 +19,7 @@ export function buildAgentAppSnapshot(
   now: Date = new Date(),
 ): AgentAppSnapshot {
   const timeframe = ctx.navigation.dashboardTimeframe;
+
   const dashboardData = buildLiveDashboardData({
     timeframe,
     now,
@@ -22,10 +30,12 @@ export function buildAgentAppSnapshot(
 
   const sampleSales = getSampleSales('30d', now);
   const seenIds = new Set<string>();
+
   const mergedSales = [...ctx.operations.recordedSales, ...sampleSales]
     .filter((sale) => {
       if (seenIds.has(sale.id)) return false;
       seenIds.add(sale.id);
+
       return true;
     })
     .slice(0, 60)
@@ -125,80 +135,98 @@ export function applyAgentUiAction(ctx: AgentAppController, action: AgentUiActio
   switch (action.kind) {
     case 'navigate':
       ctx.navigation.setActivePage(action.page);
+
       if (action.openSettings === true) {
         ctx.navigation.setSettingsOpen(true);
       }
+
       return;
 
     case 'set_dashboard_timeframe':
       ctx.navigation.setDashboardTimeframe(action.timeframe);
+
       return;
 
     case 'pos_add_item': {
       const product = ctx.inventory.items.find((item) => item.id === action.itemId);
+
       if (product !== undefined) {
         ctx.posCart.addQuantity(product, action.quantity);
       }
+
       return;
     }
 
     case 'pos_set_quantity': {
       const product = ctx.inventory.items.find((item) => item.id === action.itemId);
+
       if (product !== undefined) {
         ctx.posCart.setItemQuantity(product, action.quantity);
       } else if (action.quantity === 0) {
         ctx.posCart.removeLine(action.itemId);
       }
+
       return;
     }
 
     case 'pos_remove_item':
       ctx.posCart.removeLine(action.itemId);
+
       return;
 
     case 'pos_clear_cart':
       ctx.posCart.clearCart();
+
       return;
 
     case 'pos_set_payment':
       ctx.posCart.selectSinglePayment(action.method);
+
       return;
 
     case 'pos_open_split_modal':
       ctx.navigation.setActivePage('pos');
       ctx.posCart.setSplitModalOpen(true);
+
       return;
 
     case 'pos_set_split':
       ctx.posCart.confirmSplit(action.breakdown);
       ctx.posCart.setSplitModalOpen(false);
+
       return;
 
     case 'pos_complete_sale':
       ctx.posCart.chargeOrder();
+
       return;
 
     case 'pos_print_receipt':
       ctx.navigation.setActivePage('pos');
       ctx.posCart.setReceiptModalOpen(true);
       void ctx.posCart.printLastReceipt();
+
       return;
 
     case 'pos_start_new_sale':
       ctx.navigation.setActivePage('pos');
       ctx.posCart.startNewSale();
+
       return;
 
     case 'pos_open_shift':
       ctx.operations.openShift(action.openingCashCents);
+
       return;
 
     case 'pos_close_shift':
       ctx.operations.closeShift();
+
       return;
 
     case 'pos_set_tax_rate':
       ctx.operations.setTaxRateBps(action.taxRateBps);
+
       return;
 
     case 'inventory_add_product':
@@ -212,45 +240,58 @@ export function applyAgentUiAction(ctx: AgentAppController, action: AgentUiActio
         expiresOn: action.expiresOn,
         imageUrl: null,
       });
+
       return;
 
-    case 'inventory_restock_product':
-      ctx.inventory.restockItem({
+    case 'inventory_restock_product': {
+      const restockInput: MutableRestockInput = {
         itemId: action.itemId,
         quantity: action.quantity,
-        ...(action.expiresOn !== undefined ? { expiresOn: action.expiresOn } : {}),
-        ...(action.note !== undefined ? { note: action.note } : {}),
-      });
+      };
+
+      if (action.expiresOn !== undefined) restockInput.expiresOn = action.expiresOn;
+
+      if (action.note !== undefined) restockInput.note = action.note;
+      ctx.inventory.restockItem(restockInput);
+
       return;
+    }
 
     case 'inventory_reset_restock':
       ctx.inventory.resetRestock(action.itemId, action.entryId);
+
       return;
 
     case 'inventory_delete_product':
       ctx.posCart.removeLine(action.itemId);
       ctx.inventory.deleteItem(action.itemId);
+
       return;
 
     case 'inventory_open_history':
       ctx.navigation.setActivePage('inventory');
       ctx.inventory.setHistoryModalItemId(action.itemId);
+
       return;
 
     case 'set_sales_filters':
       if (action.timeframe !== undefined) {
         ctx.navigation.setSalesTimeframe(action.timeframe);
       }
+
       if (action.paymentFilter !== undefined) {
         ctx.navigation.setSalesPaymentFilter(action.paymentFilter);
       }
+
       if (action.orderQuery !== undefined) {
         ctx.navigation.setSalesSearchQuery(action.orderQuery);
       }
+
       return;
 
     case 'sales_refund_order':
       ctx.operations.refundSale(action.saleId, action.restock);
+
       return;
 
     case 'tasks_create':
@@ -261,10 +302,12 @@ export function applyAgentUiAction(ctx: AgentAppController, action: AgentUiActio
         priority: action.priority,
         dueDate: action.dueDate,
       });
+
       return;
 
     case 'tasks_move':
       ctx.tasks.moveTask(action.taskId, action.status);
+
       return;
   }
 }

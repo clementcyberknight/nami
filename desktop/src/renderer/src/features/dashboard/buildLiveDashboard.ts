@@ -9,6 +9,7 @@ const DAY_MS = 86_400_000;
 function daysUntilExpiry(isoDate: string, today: Date): number {
   const [year, month, day] = isoDate.split('-').map(Number);
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+
   return Math.round((new Date(year ?? 0, (month ?? 1) - 1, day ?? 1).getTime() - start) / DAY_MS);
 }
 
@@ -24,6 +25,7 @@ export function buildLiveDashboardData(params: {
   readonly inventoryItems: readonly InventoryItem[];
 }): DashboardData {
   const base = getSampleDashboard(params.timeframe, params.now);
+
   const paidLiveSales = params.recordedSales.filter(
     (sale) => sale.status === 'paid' && !params.refundedSaleIds.has(sale.id),
   );
@@ -33,6 +35,7 @@ export function buildLiveDashboardData(params: {
   const extraItemsSold = paidLiveSales.reduce((sum, sale) => sum + sale.itemCount, 0);
 
   const categoryMap = new Map<string, string>();
+
   for (const item of params.inventoryItems) {
     categoryMap.set(item.id, item.category);
   }
@@ -47,6 +50,7 @@ export function buildLiveDashboardData(params: {
       extraByCategory.set(category, (extraByCategory.get(category) ?? 0) + lineRevenue);
 
       const currentProd = extraByProduct.get(line.itemId);
+
       if (currentProd === undefined) {
         extraByProduct.set(line.itemId, {
           name: line.name,
@@ -73,7 +77,9 @@ export function buildLiveDashboardData(params: {
     const matchByName = [...extraByProduct.values()].find(
       (entry) => entry.name.toLowerCase() === product.name.toLowerCase(),
     );
+
     if (matchByName === undefined) return product;
+
     return {
       ...product,
       unitsSold: product.unitsSold + matchByName.units,
@@ -85,6 +91,7 @@ export function buildLiveDashboardData(params: {
     const alreadyMerged = base.topProducts.some(
       (prod) => prod.name.toLowerCase() === entry.name.toLowerCase(),
     );
+
     if (!alreadyMerged) {
       mergedProducts.push({
         id: itemId,
@@ -102,7 +109,9 @@ export function buildLiveDashboardData(params: {
     .flatMap((item) => {
       if (item.expiresOn === null || item.quantity <= 0) return [];
       const daysLeft = daysUntilExpiry(item.expiresOn, params.now);
+
       if (daysLeft > 7) return [];
+
       return [
         {
           id: item.id,

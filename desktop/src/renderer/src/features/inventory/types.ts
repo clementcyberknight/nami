@@ -4,9 +4,11 @@ import type {
 } from '@pos/shared/aiAgent';
 
 export type { InventoryHistoryKind };
+
 export type InventoryHistoryEntry = SnapshotInventoryHistoryEntry;
 
 export const STOCK_STATUSES = ['in_stock', 'low', 'out'] as const;
+
 export type StockStatus = (typeof STOCK_STATUSES)[number];
 
 /** Money is integer minor units (cents), per AGENTS.md §2.C. */
@@ -44,6 +46,8 @@ export interface ResetRestockResult {
 
 export function stockStatus(item: InventoryItem): StockStatus {
   if (item.quantity <= 0) return 'out';
+
   if (item.quantity <= item.reorderLevel) return 'low';
+
   return 'in_stock';
 }

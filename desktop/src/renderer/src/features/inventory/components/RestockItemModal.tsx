@@ -9,6 +9,13 @@ import type { InventoryItem, RestockItemInput } from '../types';
 const FORM_ID = 'restock-inventory-item-form';
 const QUICK_QUANTITIES: readonly number[] = [5, 10, 25, 50];
 
+interface MutableRestockInput {
+  itemId: string;
+  quantity: number;
+  expiresOn?: string | null;
+  note?: string;
+}
+
 export interface RestockItemModalProps {
   readonly item: InventoryItem | null;
   readonly onClose: () => void;
@@ -31,8 +38,10 @@ export function RestockItemModal({ item, onClose, onRestock }: RestockItemModalP
 
 function parsePositiveCount(raw: string): number | null {
   const trimmed = raw.trim();
+
   if (!/^\d+$/.test(trimmed)) return null;
   const parsed = Number(trimmed);
+
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
@@ -54,21 +63,27 @@ function RestockItemForm({
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
+
     if (parsedQty === null) {
       setError('Enter a whole quantity of 1 or more to restock.');
+
       return;
     }
 
     const cleanExpiry = expiresOn.trim();
+
     const nextExpiry =
       cleanExpiry === '' ? null : /^\d{4}-\d{2}-\d{2}$/.test(cleanExpiry) ? cleanExpiry : undefined;
 
-    onRestock({
+    const restockInput: MutableRestockInput = {
       itemId: item.id,
       quantity: parsedQty,
-      ...(nextExpiry !== undefined ? { expiresOn: nextExpiry } : {}),
-      ...(note.trim() !== '' ? { note: note.trim() } : {}),
-    });
+    };
+
+    if (nextExpiry !== undefined) restockInput.expiresOn = nextExpiry;
+
+    if (note.trim() !== '') restockInput.note = note.trim();
+    onRestock(restockInput);
     close();
   };
 

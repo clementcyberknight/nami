@@ -13,6 +13,7 @@ import {
 describe('AI SDK 7 Memory Manager (Chatbot + Live Voice)', () => {
   it('compacts long shift conversations using AI SDK splitMessages, pruneMessages, and createSummaryMessage', () => {
     const history: ModelMessage[] = [];
+
     for (let i = 1; i <= 7; i += 1) {
       history.push({ role: 'user', content: `Turn ${String(i)} owner request about shift sales` });
       history.push({ role: 'assistant', content: `Turn ${String(i)} Maya response with metrics` });
@@ -24,14 +25,17 @@ describe('AI SDK 7 Memory Manager (Chatbot + Live Voice)', () => {
     expect(compacted.length).toBe(7);
     const first = compacted[0];
     expect(first).toBeDefined();
+
     if (first !== undefined) {
       expect(isSummaryMessage(first)).toBe(true);
-      expect(typeof first.content).toBe('string');
-      if (typeof first.content === 'string') {
+      expect(Array.isArray(first.content)).toBe(false);
+
+      if (!Array.isArray(first.content)) {
         expect(first.content).toContain('[Compacted Shift Conversation Memory]');
         expect(first.content).toContain('Turn 1 owner request');
       }
     }
+
     expect(compacted[compacted.length - 1]).toEqual({
       role: 'assistant',
       content: 'Turn 7 Maya response with metrics',
@@ -49,12 +53,14 @@ describe('AI SDK 7 Memory Manager (Chatbot + Live Voice)', () => {
     try {
       // Routine POS command should be skipped with zero writes
       expect(containsMemorableSignal('go to POS')).toBe(false);
+
       const skipped = await ingestConversationTurnMemory({
         relateMemory: client,
         source: 'voice',
         userText: 'go to POS',
         assistantText: 'Switched to POS.',
       });
+
       expect(skipped.matchedFacts.length).toBe(0);
 
       // Spoken Voice turn mentioning a VIP guest allergy & preference
@@ -67,6 +73,7 @@ describe('AI SDK 7 Memory Manager (Chatbot + Live Voice)', () => {
         ownerName: 'Brain',
         businessName: 'Tablue',
       });
+
       expect(voiceGuestRes.matchedGuests.length).toBe(1);
       expect(voiceGuestRes.matchedGuests[0]?.name).toBe('Elena Park');
       expect(voiceGuestRes.matchedGuests[0]?.vipTier).toBe('vip');
@@ -82,6 +89,7 @@ describe('AI SDK 7 Memory Manager (Chatbot + Live Voice)', () => {
         ownerName: 'Brain',
         businessName: 'Tablue',
       });
+
       expect(chatFactRes.matchedFacts.length).toBe(1);
       expect(chatFactRes.matchedFacts[0]?.slot).toBe('supplier/primary-protein');
       expect(chatFactRes.matchedFacts[0]?.supersededText).toContain('Hudson Valley Farms');
@@ -94,6 +102,7 @@ describe('AI SDK 7 Memory Manager (Chatbot + Live Voice)', () => {
         assistantText: 'Reminder created.',
         hadExplicitMemoryToolCall: true,
       });
+
       expect(deduped.matchedReminders.length).toBe(0);
     } finally {
       client.close();

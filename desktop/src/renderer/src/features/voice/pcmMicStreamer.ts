@@ -1,5 +1,6 @@
 import { createRendererLogger, describeError } from '@/lib/logger';
-import { ZOOM_AUDIO_RATE, bytesToBase64, isWorkletChunkMessage } from './pcmCodec';
+import type { IpcWirePayload } from '@pos/shared/json';
+import { ZOOM_AUDIO_RATE, bytesToBase64, parseWorkletChunkMessage } from './pcmCodec';
 
 const BARGE_IN_RMS_THRESHOLD = 0.065;
 const BARGE_IN_CONSECUTIVE_CHUNKS = 3;
@@ -28,6 +29,7 @@ export class PcmMicStreamer {
   public setAgentSpeaking(speaking: boolean): void {
     this.agentSpeaking = speaking;
     this.loudChunks = 0;
+
     if (speaking) {
       this.bargeInArmedAt = Date.now() + AEC_SETTLE_DELAY_MS;
     }
@@ -49,6 +51,7 @@ export class PcmMicStreamer {
 
     const context = new AudioContext({ sampleRate: ZOOM_AUDIO_RATE });
     await context.audioWorklet.addModule('./pcm-capture-worklet.js');
+
     if (context.state === 'suspended') {
       await context.resume();
     }
@@ -56,11 +59,13 @@ export class PcmMicStreamer {
     const source = context.createMediaStreamSource(stream);
     const worklet = new AudioWorkletNode(context, 'maya-pcm-capture');
 
-    worklet.port.onmessage = (event: MessageEvent<unknown>) => {
-      if (!isWorkletChunkMessage(event.data)) return;
-      const bytes = new Uint8Array(event.data.pcmBuffer);
+    worklet.port.onmessage = (event: MessageEvent<IpcWirePayload>) => {
+      const chunk = parseWorkletChunkMessage(event.data);
+
+      if (chunk === null) return;
+      const bytes = new Uint8Array(chunk.pcmBuffer);
       callbacks.onAudioChunkBase64(bytesToBase64(bytes));
-      this.detectBargeIn(event.data.rms, callbacks.onLocalBargeIn);
+      this.detectBargeIn(chunk.rms, callbacks.onLocalBargeIn);
     };
 
     source.connect(worklet);
@@ -74,9 +79,12 @@ export class PcmMicStreamer {
   private detectBargeIn(rms: number, onLocalBargeIn: () => void): void {
     if (!this.agentSpeaking || Date.now() < this.bargeInArmedAt || rms < BARGE_IN_RMS_THRESHOLD) {
       this.loudChunks = 0;
+
       return;
     }
+
     this.loudChunks += 1;
+
     if (this.loudChunks >= BARGE_IN_CONSECUTIVE_CHUNKS) {
       this.loudChunks = 0;
       onLocalBargeIn();
@@ -92,22 +100,27 @@ export class PcmMicStreamer {
       this.workletNode.disconnect();
       this.workletNode = null;
     }
+
     if (this.sourceNode !== null) {
       this.sourceNode.disconnect();
       this.sourceNode = null;
     }
+
     if (this.stream !== null) {
       for (const track of this.stream.getTracks()) {
         track.stop();
       }
+
       this.stream = null;
     }
+
     if (this.context !== null) {
       try {
         await this.context.close();
       } catch (err: unknown) {
         logger.warn('Microphone AudioContext close failed during teardown', describeError(err));
       }
+
       this.context = null;
     }
   }

@@ -9,6 +9,13 @@ import type { AgentAppController } from '../executor';
 
 const logger = createRendererLogger('chat-agent-session');
 
+interface MutableMessagePatch {
+  content?: string;
+  toolBadges?: readonly ChatToolBadge[];
+  toolSteps?: readonly ChatToolStep[];
+  reasoning?: string;
+}
+
 interface ActiveSdkChatStream {
   readonly requestId: string;
   readonly threadId: string;
@@ -45,6 +52,7 @@ export function useChatAgentSession({
   const [thinkingLabel, setThinkingLabel] = useState('Thinking');
   const [providerOverride, setProviderOverride] = useState<AiProviderId | null>(null);
   const selectedProvider: AiProviderId = providerOverride ?? defaultProvider;
+
   const setSelectedProvider = useCallback((next: AiProviderId): void => {
     setProviderOverride(next);
   }, []);
@@ -54,35 +62,42 @@ export function useChatAgentSession({
   useEffect(() => {
     const handleStreamEvent = (event: AgentChatStreamEvent): void => {
       const stream = activeStreamRef.current;
+
       if (stream?.requestId !== event.requestId) return;
 
       switch (event.kind) {
         case 'turn_started':
           setThinkingLabel('Thinking');
+
           return;
 
         case 'tool_step': {
           const existingIdx = stream.steps.findIndex(
             (item) => item.toolCallId === event.step.toolCallId,
           );
+
           if (existingIdx >= 0) {
             stream.steps[existingIdx] = event.step;
           } else {
             stream.steps.push(event.step);
           }
+
           if (event.badge !== undefined) {
             stream.badges.push(event.badge);
           }
+
           setThinkingLabel(event.step.label);
           chatThreadsRef.current.updateMessage(stream.threadId, stream.assistantMessageId, {
             toolSteps: stream.steps,
             toolBadges: stream.badges,
           });
+
           return;
         }
 
         case 'ui_action':
           applyAgentUiAction(controllerRef.current, event.action);
+
           return;
 
         case 'reasoning_delta':
@@ -90,6 +105,7 @@ export function useChatAgentSession({
           chatThreadsRef.current.updateMessage(stream.threadId, stream.assistantMessageId, {
             reasoning: stream.accumulatedReasoning,
           });
+
           return;
 
         case 'text_delta':
@@ -99,6 +115,7 @@ export function useChatAgentSession({
             toolSteps: stream.steps,
             toolBadges: stream.badges,
           });
+
           return;
 
         case 'turn_completed': {
@@ -108,18 +125,27 @@ export function useChatAgentSession({
               : stream.accumulatedText.trim() !== ''
                 ? stream.accumulatedText
                 : 'Completed.';
-          chatThreadsRef.current.updateMessage(stream.threadId, stream.assistantMessageId, {
+
+          const finalPatch: MutableMessagePatch = {
             content: finalContent,
             toolSteps: stream.steps,
             toolBadges: stream.badges,
-            ...(stream.accumulatedReasoning !== ''
-              ? { reasoning: stream.accumulatedReasoning }
-              : {}),
-          });
+          };
+
+          if (stream.accumulatedReasoning !== '') {
+            finalPatch.reasoning = stream.accumulatedReasoning;
+          }
+
+          chatThreadsRef.current.updateMessage(
+            stream.threadId,
+            stream.assistantMessageId,
+            finalPatch,
+          );
           activeStreamRef.current = null;
           setIsChatThinking(false);
           setThinkingLabel('Thinking');
           onTurnFinished?.();
+
           return;
         }
 
@@ -139,11 +165,13 @@ export function useChatAgentSession({
           activeStreamRef.current = null;
           setIsChatThinking(false);
           setThinkingLabel('Thinking');
+
           return;
       }
     };
 
     const unsubscribe = aiAgentDesktopClient.subscribeChatEvents(handleStreamEvent);
+
     return () => {
       unsubscribe();
     };
@@ -151,6 +179,7 @@ export function useChatAgentSession({
 
   const stopChatTurn = useCallback(async (): Promise<void> => {
     const stream = activeStreamRef.current;
+
     if (stream === null) return;
     const { requestId, threadId, assistantMessageId, accumulatedText, steps, badges } = stream;
     activeStreamRef.current = null;
@@ -167,6 +196,7 @@ export function useChatAgentSession({
 
     try {
       const res = await aiAgentDesktopClient.cancelChatTurn({ requestId });
+
       if (!res.ok) {
         logger.warn('Cancel chat turn returned error', {
           requestId,
@@ -182,6 +212,7 @@ export function useChatAgentSession({
   const sendChatMessage = useCallback(
     async (rawText: string): Promise<void> => {
       const clean = rawText.trim();
+
       if (!clean || isChatThinking) return;
 
       const priorMessages = (chatThreadsRef.current.activeThread?.messages ?? [])
@@ -221,6 +252,7 @@ export function useChatAgentSession({
 
       try {
         const snapshot = buildAgentAppSnapshot(controllerRef.current);
+
         const startRes = await aiAgentDesktopClient.runChatTurn({
           requestId,
           providerOverride: selectedProvider,

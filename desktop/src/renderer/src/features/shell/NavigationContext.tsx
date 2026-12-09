@@ -2,16 +2,20 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import type { Timeframe } from '@/lib/timeframe';
 
 export const APP_PAGES = ['chat', 'dashboard', 'inventory', 'pos', 'sales', 'tasks'] as const;
+
 export type AppPage = (typeof APP_PAGES)[number];
 
 export const SALES_PAYMENT_FILTERS = ['all', 'card', 'cash', 'transfer', 'store_credit', 'split'] as const;
+
 export type SalesPaymentFilter = (typeof SALES_PAYMENT_FILTERS)[number];
 
 export function isAppPage(value: string): value is AppPage {
   return APP_PAGES.some((page) => page === value);
 }
 
-export function isSalesPaymentFilter(value: unknown): value is SalesPaymentFilter {
+export function isSalesPaymentFilter(
+  value: string | number | null | undefined,
+): value is SalesPaymentFilter {
   return SALES_PAYMENT_FILTERS.some((filter) => filter === value);
 }
 
@@ -109,8 +113,10 @@ export function NavigationProvider({
 
 export function useNavigation(): NavigationContextValue {
   const context = useContext(NavigationContext);
+
   if (context === null) {
     throw new Error('useNavigation must be used inside a NavigationProvider');
   }
+
   return context;
 }

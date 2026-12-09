@@ -66,12 +66,15 @@ interface OrderPanelProps {
 
 function describeSplit(breakdown: SplitPaymentBreakdown): string {
   const parts: string[] = [];
+
   for (const method of SINGLE_PAYMENT_METHODS) {
     const cents = breakdown[method];
+
     if (cents > 0) {
       parts.push(`${SINGLE_PAYMENT_META[method].label} ${formatMoney(cents)}`);
     }
   }
+
   return parts.join(' • ');
 }
 
@@ -95,10 +98,12 @@ export function OrderPanel({
 }: OrderPanelProps) {
   const isEmpty = lines.length === 0;
   const isSplit = payment === 'split';
+
   const splitAllocatedTotal =
     splitBreakdown === null
       ? 0
       : splitBreakdown.cash + splitBreakdown.transfer + splitBreakdown.card + splitBreakdown.store_credit;
+
   const splitMatchesOrder = isSplit && splitBreakdown !== null && splitAllocatedTotal === totals.totalCents;
 
   return (
@@ -247,6 +252,7 @@ export function OrderPanel({
           >
             {SINGLE_PAYMENT_METHODS.map((method) => {
               const { label, icon: Icon } = SINGLE_PAYMENT_META[method];
+
               return (
                 <RadioCard
                   key={method}

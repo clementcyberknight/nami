@@ -24,11 +24,13 @@ const PAYMENT_LABELS: Readonly<Record<ThermalReceiptPayload['payment'], string>>
 
 export function renderThermalReceiptHtml(receipt: ThermalReceiptPayload): string {
   const soldDate = new Date(receipt.soldAt);
+
   const dateStr = soldDate.toLocaleDateString('en-GB', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
   });
+
   const timeStr = soldDate.toLocaleTimeString('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
@@ -51,23 +53,24 @@ export function renderThermalReceiptHtml(receipt: ThermalReceiptPayload): string
     )
     .join('');
 
-  const splitRows =
-    receipt.payment === 'split' && receipt.splitBreakdown !== null
-      ? [
-          ['CASH', receipt.splitBreakdown.cash],
-          ['TRANSFER', receipt.splitBreakdown.transfer],
-          ['CARD / POS', receipt.splitBreakdown.card],
-          ['STORE CREDIT', receipt.splitBreakdown.store_credit],
-        ]
-          .filter(
-            (entry): entry is [string, number] => typeof entry[1] === 'number' && entry[1] > 0,
-          )
-          .map(
-            ([label, amount]) =>
-              `<div class="pay-row"><span>${label}:</span><span>${usd(amount)}</span></div>`,
-          )
-          .join('')
-      : `<div class="pay-row"><span>AMOUNT TENDERED:</span><span>${usd(receipt.totalCents)}</span></div>`;
+  let splitRows = `<div class="pay-row"><span>AMOUNT TENDERED:</span><span>${usd(receipt.totalCents)}</span></div>`;
+
+  if (receipt.payment === 'split' && receipt.splitBreakdown !== null) {
+    const splitEntries: readonly (readonly [string, number])[] = [
+      ['CASH', receipt.splitBreakdown.cash],
+      ['TRANSFER', receipt.splitBreakdown.transfer],
+      ['CARD / POS', receipt.splitBreakdown.card],
+      ['STORE CREDIT', receipt.splitBreakdown.store_credit],
+    ];
+
+    splitRows = splitEntries
+      .flatMap(([label, amount]) =>
+        amount > 0
+          ? [`<div class="pay-row"><span>${label}:</span><span>${usd(amount)}</span></div>`]
+          : [],
+      )
+      .join('');
+  }
 
   return `<!DOCTYPE html>
 <html>

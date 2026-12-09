@@ -1,38 +1,17 @@
-type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+import {
+  createProcessLogger,
+  describeError,
+  type ErrorDescription,
+  type LogContext,
+  type StructuredLogger,
+} from '@pos/shared/logger';
 
-export interface Logger {
-  readonly debug: (message: string, context?: Readonly<Record<string, unknown>>) => void;
-  readonly info: (message: string, context?: Readonly<Record<string, unknown>>) => void;
-  readonly warn: (message: string, context?: Readonly<Record<string, unknown>>) => void;
-  readonly error: (message: string, context?: Readonly<Record<string, unknown>>) => void;
-}
+export type { ErrorDescription, LogContext };
 
-/**
- * Minimal structured logger scoped to `{ process, module }`.
- * Swap the sink for electron-log/pino later without touching call sites.
- */
+export type Logger = StructuredLogger;
+
 export function createLogger(module: string): Logger {
-  const write = (level: LogLevel, message: string, context?: Readonly<Record<string, unknown>>): void => {
-    const entry = JSON.stringify({ ts: new Date().toISOString(), level, process: 'main', module, message, ...context });
-    if (level === 'error') {
-      console.error(entry);
-    } else if (level === 'warn') {
-      console.warn(entry);
-    } else {
-      console.log(entry);
-    }
-  };
-  return {
-    debug: (message, context) => { write('debug', message, context); },
-    info: (message, context) => { write('info', message, context); },
-    warn: (message, context) => { write('warn', message, context); },
-    error: (message, context) => { write('error', message, context); },
-  };
+  return createProcessLogger('main', module, console);
 }
 
-export function describeError(err: unknown): Readonly<Record<string, unknown>> {
-  if (err instanceof Error) {
-    return { errorName: err.name, errorMessage: err.message };
-  }
-  return { errorMessage: String(err) };
-}
+export { describeError };

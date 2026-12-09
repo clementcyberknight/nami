@@ -31,6 +31,7 @@ export function loadLocalEnvFiles(cwd: string, logger: Logger): Result<DotenvLoa
 
   for (const filePath of candidates) {
     if (!existsSync(filePath)) continue;
+
     try {
       const content = readFileSync(filePath, 'utf8');
       skippedLines += applyEnvText(content, filePath, logger);
@@ -65,10 +66,12 @@ function applyEnvText(content: string, filePath: string, logger: Logger): number
   for (let index = 0; index < lines.length; index += 1) {
     const rawLine = lines[index] ?? '';
     const trimmed = rawLine.trim();
+
     if (!trimmed || trimmed.startsWith('#')) continue;
 
     const cleaned = trimmed.startsWith('export ') ? trimmed.slice(7).trim() : trimmed;
     const eqIndex = cleaned.indexOf('=');
+
     if (eqIndex <= 0) {
       skipped += 1;
       logger.warn('Skipped malformed line in environment file (missing "=")', {
@@ -79,6 +82,7 @@ function applyEnvText(content: string, filePath: string, logger: Logger): number
     }
 
     const key = cleaned.slice(0, eqIndex).trim();
+
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
       skipped += 1;
       logger.warn('Skipped invalid variable name in environment file', {
@@ -91,6 +95,7 @@ function applyEnvText(content: string, filePath: string, logger: Logger): number
     if (process.env[key] !== undefined && process.env[key] !== '') continue;
 
     let value = cleaned.slice(eqIndex + 1).trim();
+
     if (
       (value.startsWith('"') && value.endsWith('"')) ||
       (value.startsWith("'") && value.endsWith("'"))
@@ -99,6 +104,7 @@ function applyEnvText(content: string, filePath: string, logger: Logger): number
     } else {
       // Strip trailing inline comments on unquoted values (e.g. `KEY=val # note`).
       const commentIdx = value.indexOf(' #');
+
       if (commentIdx >= 0) {
         value = value.slice(0, commentIdx).trim();
       }

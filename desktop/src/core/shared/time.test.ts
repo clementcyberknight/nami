@@ -15,6 +15,7 @@ describe('normalizeReminderDueTime (deterministic relative-time normalizer)', ()
   it('resolves tomorrow and tonight closing phrases deterministically', () => {
     const tomorrowMorning = normalizeReminderDueTime('tomorrow at 8:30 AM', '', fixedNow);
     expect(tomorrowMorning.dueAtIso).not.toBeNull();
+
     if (tomorrowMorning.dueAtIso !== null) {
       const parsed = new Date(tomorrowMorning.dueAtIso);
       expect(parsed.getTime()).toBeGreaterThan(fixedNow.getTime());

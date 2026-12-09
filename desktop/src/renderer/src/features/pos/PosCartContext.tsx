@@ -10,7 +10,7 @@ import { multiplyMinor, sumMinor } from '@pos/shared/money';
 import { aiAgentDesktopClient } from '@/api/useAiAgent';
 import type { InventoryItem } from '@/features/inventory';
 import { useStoreOperations } from '@/features/operations';
-import type { Sale } from '@/features/sales/types';
+import type { Sale, SaleLineItem } from '@/features/sales/types';
 import { useNavigation } from '@/features/shell/NavigationContext';
 import { createRendererLogger, describeError } from '@/lib/logger';
 import {
@@ -28,6 +28,14 @@ import type {
   SinglePaymentMethod,
   SplitPaymentBreakdown,
 } from './types';
+
+interface MutableRecordSaleInput {
+  payment: PosPaymentMethod;
+  totalCents: number;
+  itemCount: number;
+  lines: readonly SaleLineItem[];
+  splitBreakdown?: SplitPaymentBreakdown;
+}
 
 const logger = createRendererLogger('pos-cart');
 
@@ -73,6 +81,7 @@ function isValidSplitForTotal(
   if (breakdown === null || totalCents <= 0) return false;
   const values = [breakdown.cash, breakdown.transfer, breakdown.card, breakdown.store_credit];
   const activeChannels = values.filter((amount) => amount > 0).length;
+
   return activeChannels >= 2 && sumMinor(values) === totalCents;
 }
 
@@ -94,12 +103,14 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
 
   const splitBreakdown = useMemo<SplitPaymentBreakdown | null>(() => {
     if (rawSplitBreakdown === null) return null;
+
     const allocated = sumMinor([
       rawSplitBreakdown.cash,
       rawSplitBreakdown.transfer,
       rawSplitBreakdown.card,
       rawSplitBreakdown.store_credit,
     ]);
+
     return allocated === totals.totalCents ? rawSplitBreakdown : null;
   }, [rawSplitBreakdown, totals.totalCents]);
 
@@ -177,13 +188,17 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
   const printLastReceipt = useCallback(async (): Promise<boolean> => {
     if (lastReceipt === null) {
       setPrintError('No completed sale receipt is available to print.');
+
       return false;
     }
+
     setIsPrintingReceipt(true);
     setPrintError(null);
+
     try {
       const res = await aiAgentDesktopClient.printThermalReceipt(lastReceipt);
       setIsPrintingReceipt(false);
+
       if (!res.ok) {
         logger.warn('Thermal receipt print request returned error', {
           orderNumber: lastReceipt.orderNumber,
@@ -191,14 +206,17 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
           reason: res.error.message,
         });
         setPrintError(res.error.message);
+
         return false;
       }
+
       return true;
     } catch (err: unknown) {
       const details = describeError(err);
       logger.error('Failed to print thermal receipt', details);
       setIsPrintingReceipt(false);
       setPrintError('Could not open thermal receipt printer.');
+
       return false;
     }
   }, [lastReceipt]);
@@ -207,10 +225,13 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
     if (lines.length === 0) {
       return { ok: false, reason: 'The cart is empty. Add at least one item before charging.' };
     }
+
     if (activeShift === null) {
       return { ok: false, reason: 'No shift is open. Open a shift before taking payment.' };
     }
+
     const chargedTotals = calculateOrderTotals(lines, taxRateBps);
+
     if (payment === 'split' && !isValidSplitForTotal(splitBreakdown, chargedTotals.totalCents)) {
       return {
         ok: false,
@@ -227,7 +248,7 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
       lineTotalCents: multiplyMinor(line.unitPriceCents, line.quantity),
     }));
 
-    const sale = recordSale({
+    const recordSaleInput: MutableRecordSaleInput = {
       payment,
       totalCents: chargedTotals.totalCents,
       itemCount: chargedTotals.itemCount,
@@ -237,8 +258,13 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
         quantity: line.quantity,
         unitPriceCents: line.unitPriceCents,
       })),
-      ...(payment === 'split' && splitBreakdown !== null ? { splitBreakdown } : {}),
-    });
+    };
+
+    if (payment === 'split' && splitBreakdown !== null) {
+      recordSaleInput.splitBreakdown = splitBreakdown;
+    }
+
+    const sale = recordSale(recordSaleInput);
 
     const receipt: CompletedOrderReceipt = {
       orderNumber: sale.orderNumber,
@@ -336,8 +362,10 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
 
 export function usePosCart(): PosCartContextValue {
   const context = useContext(PosCartContext);
+
   if (context === null) {
     throw new Error('usePosCart must be used inside a PosCartProvider');
   }
+
   return context;
 }

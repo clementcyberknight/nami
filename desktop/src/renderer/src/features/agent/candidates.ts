@@ -10,16 +10,16 @@ export interface ProductCandidate {
   readonly unit: string;
 }
 
-const ORDINALS: Readonly<Record<string, number>> = {
-  first: 1,
-  second: 2,
-  third: 3,
-  fourth: 4,
-  fifth: 5,
-  sixth: 6,
-  seventh: 7,
-  eighth: 8,
-};
+const ORDINALS = new Map<string, number>([
+  ['first', 1],
+  ['second', 2],
+  ['third', 3],
+  ['fourth', 4],
+  ['fifth', 5],
+  ['sixth', 6],
+  ['seventh', 7],
+  ['eighth', 8],
+]);
 
 /**
  * Parses a spoken or typed candidate choice such as "1", "number 2", "option 3",
@@ -35,16 +35,19 @@ export function parseCandidateSelection(message: string): number | null {
   if (!text) return null;
 
   const numeric = /^(?:number\s+|option\s+|#)?(\d{1,2})(?:\s+please)?$/.exec(text);
+
   if (numeric?.[1] !== undefined) {
     const value = Number(numeric[1]);
+
     return Number.isFinite(value) && value >= 1 ? value : null;
   }
 
   const ordinal = /^(?:the\s+)?(first|second|third|fourth|fifth|sixth|seventh|eighth)(?:\s+one)?(?:\s+please)?$/.exec(
     text,
   );
+
   if (ordinal?.[1] !== undefined) {
-    return ORDINALS[ordinal[1]] ?? null;
+    return ORDINALS.get(ordinal[1]) ?? null;
   }
 
   return null;
@@ -69,6 +72,7 @@ export function formatCandidateList(candidates: readonly ProductCandidate[], max
         candidate.stock > 0
           ? `${String(candidate.stock)} ${candidate.unit} in stock`
           : 'out of stock';
+
       return `${String(index + 1)}. ${candidate.name} (${candidate.category}) — ${formatMoney(candidate.priceCents)} — ${stockText}`;
     })
     .join('; ');
@@ -84,11 +88,19 @@ function normalizeSearch(raw: string): string {
 
 function singularize(word: string): string {
   if (word.endsWith('ies') && word.length > 4) return `${word.slice(0, -3)}y`;
+
   if (word.endsWith('es') && word.length > 4 && /(?:ches|shes|xes|zes|ses)$/.test(word)) {
     return word.slice(0, -2);
   }
+
   if (word.endsWith('s') && !word.endsWith('ss') && word.length > 3) return word.slice(0, -1);
+
   return word;
+}
+
+export interface InventoryMatchResult {
+  readonly exact: InventoryItem | null;
+  readonly matches: readonly InventoryItem[];
 }
 
 /**
@@ -98,11 +110,9 @@ function singularize(word: string): string {
 export function matchInventoryProducts(
   items: readonly InventoryItem[],
   rawQuery: string,
-): {
-  readonly exact: InventoryItem | null;
-  readonly matches: readonly InventoryItem[];
-} {
+): InventoryMatchResult {
   const normalizedQuery = normalizeSearch(rawQuery);
+
   if (!normalizedQuery) return { exact: null, matches: [] };
 
   const singularQuery = normalizedQuery
@@ -113,6 +123,7 @@ export function matchInventoryProducts(
   for (const item of items) {
     const itemNorm = normalizeSearch(item.name);
     const itemSingular = itemNorm.split(' ').map(singularize).join(' ');
+
     if (itemNorm === normalizedQuery || itemSingular === singularQuery || item.id.toLowerCase() === normalizedQuery) {
       return { exact: item, matches: [item] };
     }
@@ -128,14 +139,17 @@ export function matchInventoryProducts(
     const haystackSingular = haystack.split(' ').map(singularize).join(' ');
 
     let score = 0;
+
     if (nameNorm.includes(normalizedQuery) || haystackSingular.includes(singularQuery)) {
       score += 10;
     }
+
     for (const token of queryTokens) {
       if (haystackSingular.includes(token)) {
         score += 4;
       }
     }
+
     if (score > 0) {
       scored.push({ item, score });
     }
@@ -143,6 +157,7 @@ export function matchInventoryProducts(
 
   scored.sort((a, b) => b.score - a.score || b.item.quantity - a.item.quantity);
   const matches = scored.map((entry) => entry.item);
+
   return {
     exact: matches.length === 1 ? (matches[0] ?? null) : null,
     matches,

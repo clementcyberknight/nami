@@ -1,3 +1,4 @@
+import { jsonObjectSchema, stringSchema } from '@pos/shared/json';
 import { createRendererLogger } from '@/lib/logger';
 import {
   handleInventoryAddProduct,
@@ -97,6 +98,7 @@ export function executeAgentTool(
 ): AgentToolExecutionResult {
   if (!isMayaToolName(toolName)) {
     logger.warn('Rejected unknown agent tool invocation', { toolName });
+
     return {
       ok: false,
       message: `Unknown tool "${toolName}".`,
@@ -105,25 +107,32 @@ export function executeAgentTool(
   }
 
   let args: ToolArgs;
-  if (typeof rawArgs === 'string') {
-    const parsedArgs = parseJsonObject(rawArgs);
+  const parsedRawString = stringSchema.safeParse(rawArgs);
+
+  if (parsedRawString.success) {
+    const parsedArgs = parseJsonObject(parsedRawString.data);
+
     if (!parsedArgs.ok) {
       logger.warn('Rejected malformed tool arguments JSON', {
         toolName,
-        byteLength: rawArgs.length,
+        byteLength: parsedRawString.data.length,
         reason: parsedArgs.error.message,
       });
+
       return {
         ok: false,
         message: 'Tool call arguments could not be parsed as valid JSON.',
         payload: { ok: false, error: parsedArgs.error.message },
       };
     }
+
     args = parsedArgs.data;
   } else {
-    args = rawArgs;
+    const parsedObject = jsonObjectSchema.safeParse(rawArgs);
+    args = parsedObject.success ? parsedObject.data : {};
   }
 
   const now = ctx.now !== undefined ? ctx.now() : new Date();
+
   return TOOL_REGISTRY[toolName](ctx, args, now);
 }

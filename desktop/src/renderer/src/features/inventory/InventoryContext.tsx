@@ -34,6 +34,7 @@ function seedInitialHistory(
   now: Date,
 ): readonly InventoryHistoryEntry[] {
   const createdIso = new Date(now.getTime() - 2 * 3_600_000).toISOString();
+
   return seededItems.map((item) => ({
     id: `hist-init-${item.id}`,
     itemId: item.id,
@@ -51,6 +52,7 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
   const [initialSeed] = useState(() => {
     const now = new Date();
     const seededItems = getSampleInventory(now);
+
     return {
       items: seededItems,
       history: seedInitialHistory(seededItems, now),
@@ -71,6 +73,7 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
     const id = crypto.randomUUID();
     const nowIso = new Date().toISOString();
     const created: InventoryItem = { ...item, id };
+
     const entry: InventoryHistoryEntry = {
       id: crypto.randomUUID(),
       itemId: id,
@@ -82,6 +85,7 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
       createdAt: nowIso,
       resettable: false,
     };
+
     setItems((current) => [created, ...current]);
     setHistory((current) => [entry, ...current]);
   }, []);
@@ -89,14 +93,18 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
   const restockItem = useCallback(
     (input: RestockItemInput): boolean => {
       const qty = Math.trunc(input.quantity);
+
       if (!Number.isFinite(qty) || qty <= 0) return false;
       const target = items.find((item) => item.id === input.itemId);
+
       if (target === undefined) return false;
 
       const previousQuantity = target.quantity;
       const resultingQuantity = previousQuantity + qty;
+
       const nextExpiresOn =
         input.expiresOn !== undefined ? input.expiresOn : target.expiresOn;
+
       const cleanNote = input.note?.trim() ?? '';
 
       const entry: InventoryHistoryEntry = {
@@ -119,6 +127,7 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
         ),
       );
       setHistory((current) => [entry, ...current]);
+
       return true;
     },
     [items],
@@ -127,6 +136,7 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
   const resetRestock = useCallback(
     (itemId: string, entryId?: string): ResetRestockResult => {
       const target = items.find((item) => item.id === itemId);
+
       if (target === undefined) {
         return {
           ok: false,
@@ -157,6 +167,7 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
         (sum, entry) => sum + Math.max(0, entry.quantityDelta),
         0,
       );
+
       const previousQuantity = target.quantity;
       const resultingQuantity = Math.max(0, previousQuantity - totalToRevert);
       const revertedQuantity = previousQuantity - resultingQuantity;
@@ -201,10 +212,12 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
   const deleteItem = useCallback(
     (itemId: string): boolean => {
       const exists = items.some((item) => item.id === itemId);
+
       if (!exists) return false;
       setItems((current) => current.filter((item) => item.id !== itemId));
       setHistory((current) => current.filter((entry) => entry.itemId !== itemId));
       setHistoryModalItemId((current) => (current === itemId ? null : current));
+
       return true;
     },
     [items],
@@ -213,17 +226,21 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
   const deductStock = useCallback(
     (deductions: readonly StockAdjustment[]): void => {
       const byId = new Map<string, number>();
+
       for (const entry of deductions) {
         if (entry.quantity > 0) {
           byId.set(entry.itemId, (byId.get(entry.itemId) ?? 0) + entry.quantity);
         }
       }
+
       if (byId.size === 0) return;
 
       const nowIso = new Date().toISOString();
       const newEntries: InventoryHistoryEntry[] = [];
+
       for (const item of items) {
         const used = byId.get(item.id);
+
         if (used === undefined) continue;
         const resulting = Math.max(0, item.quantity - used);
         newEntries.push({
@@ -242,10 +259,13 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
       setItems((current) =>
         current.map((item) => {
           const used = byId.get(item.id);
+
           if (used === undefined) return item;
+
           return { ...item, quantity: Math.max(0, item.quantity - used) };
         }),
       );
+
       if (newEntries.length > 0) {
         setHistory((current) => [...newEntries, ...current]);
       }
@@ -256,17 +276,21 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
   const restoreStock = useCallback(
     (additions: readonly StockAdjustment[]): void => {
       const byId = new Map<string, number>();
+
       for (const entry of additions) {
         if (entry.quantity > 0) {
           byId.set(entry.itemId, (byId.get(entry.itemId) ?? 0) + entry.quantity);
         }
       }
+
       if (byId.size === 0) return;
 
       const nowIso = new Date().toISOString();
       const newEntries: InventoryHistoryEntry[] = [];
+
       for (const item of items) {
         const added = byId.get(item.id);
+
         if (added === undefined) continue;
         newEntries.push({
           id: crypto.randomUUID(),
@@ -284,10 +308,13 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
       setItems((current) =>
         current.map((item) => {
           const added = byId.get(item.id);
+
           if (added === undefined) return item;
+
           return { ...item, quantity: item.quantity + added };
         }),
       );
+
       if (newEntries.length > 0) {
         setHistory((current) => [...newEntries, ...current]);
       }
@@ -328,8 +355,10 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
 
 export function useInventory(): InventoryContextValue {
   const context = useContext(InventoryContext);
+
   if (context === null) {
     throw new Error('useInventory must be used inside an InventoryProvider');
   }
+
   return context;
 }

@@ -48,6 +48,7 @@ const MONTH_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numer
 function daysUntil(isoDate: string, today: Date): number {
   const [year, month, day] = isoDate.split('-').map(Number);
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+
   return Math.round((new Date(year ?? 0, (month ?? 1) - 1, day ?? 1).getTime() - start) / DAY_MS);
 }
 
@@ -62,7 +63,9 @@ function ExpiryCell({
   const days = daysUntil(expiresOn, today);
   const [year, month, day] = expiresOn.split('-').map(Number);
   const label = MONTH_DAY.format(new Date(year ?? 0, (month ?? 1) - 1, day ?? 1));
+
   if (days > EXPIRY_WARNING_DAYS) return <span className="tabular-nums">{label}</span>;
+
   return (
     <Chip
       variant="caption"
@@ -77,9 +80,11 @@ function ExpiryCell({
 function buildStats(items: readonly InventoryItem[], today: Date): Stat[] {
   const low = items.filter((item) => stockStatus(item) === 'low').length;
   const out = items.filter((item) => stockStatus(item) === 'out').length;
+
   const expiring = items.filter(
     (item) => item.expiresOn !== null && daysUntil(item.expiresOn, today) <= EXPIRY_WARNING_DAYS,
   ).length;
+
   const stat = (icon: Stat['icon'], label: string, value: number, attention: boolean): Stat => ({
     icon,
     label,
@@ -87,6 +92,7 @@ function buildStats(items: readonly InventoryItem[], today: Date): Stat[] {
     delta: attention && value > 0 ? 'Needs attention' : 'OK',
     deltaColor: attention && value > 0 ? 'rose' : 'neutral',
   });
+
   return [
     stat(InventoryIcon, 'Products tracked', items.length, false),
     stat(AlertIcon, 'Low stock', low, true),
@@ -97,6 +103,7 @@ function buildStats(items: readonly InventoryItem[], today: Date): Stat[] {
 
 export function InventoryPage() {
   const today = useMemo(() => new Date(), []);
+
   const {
     items,
     historyModalItemId,
@@ -107,6 +114,7 @@ export function InventoryPage() {
     resetRestock,
     deleteItem,
   } = useInventory();
+
   const { removeLine } = usePosCart();
 
   const [isAdding, setIsAdding] = useState(false);
@@ -117,6 +125,7 @@ export function InventoryPage() {
     () => (restockTargetId === null ? null : (items.find((i) => i.id === restockTargetId) ?? null)),
     [items, restockTargetId],
   );
+
   const historyTarget = useMemo(
     () =>
       historyModalItemId === null
@@ -124,16 +133,19 @@ export function InventoryPage() {
         : (items.find((i) => i.id === historyModalItemId) ?? null),
     [items, historyModalItemId],
   );
+
   const historyEntries = useMemo(
     () => (historyTarget === null ? [] : getItemHistory(historyTarget.id)),
     [historyTarget, getItemHistory],
   );
+
   const deleteTarget = useMemo(
     () => (deleteTargetId === null ? null : (items.find((i) => i.id === deleteTargetId) ?? null)),
     [items, deleteTargetId],
   );
 
   const stats = useMemo(() => buildStats(items, today), [items, today]);
+
   const categories = useMemo(
     () => [...new Set(items.map((item) => item.category))].sort(),
     [items],
@@ -144,6 +156,7 @@ export function InventoryPage() {
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
+
     return items.filter(
       (item) =>
         (category === ALL || item.category === category) &&
@@ -181,7 +194,7 @@ export function InventoryPage() {
               aria-label="Category"
               value={category}
               onChange={(key) => {
-                if (typeof key === 'string') setCategory(key);
+                if (key !== null) setCategory(String(key));
               }}
               triggerClassName="min-w-40"
             >
@@ -214,6 +227,7 @@ export function InventoryPage() {
             <TableBody items={visible} renderEmptyState={() => 'No products match your search'}>
               {(item) => {
                 const status = STATUS_META[stockStatus(item)];
+
                 return (
                   <TableRow id={item.id}>
                     <TableCell>

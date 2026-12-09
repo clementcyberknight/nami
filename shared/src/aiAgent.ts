@@ -7,7 +7,9 @@ import {
 } from './memory.ts';
 
 export const AI_PROVIDER_IDS = ['auto', 'ollama', 'deepseek', 'openai', 'local'] as const;
+
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number];
+
 export const aiProviderIdSchema = z.enum(AI_PROVIDER_IDS);
 
 export interface AiModelOption {
@@ -61,6 +63,7 @@ export const aiSdkSettingsSchema = z.object({
   maskedDeepseekKey: z.string().nullable(),
   maskedOpenaiKey: z.string().nullable(),
 });
+
 export type AiSdkSettings = z.infer<typeof aiSdkSettingsSchema>;
 
 export const saveAiSdkSettingsInputSchema = z.object({
@@ -74,6 +77,7 @@ export const saveAiSdkSettingsInputSchema = z.object({
   openaiApiKey: z.string().trim().max(4096).optional(),
   clearOpenaiApiKey: z.boolean().optional(),
 });
+
 export type SaveAiSdkSettingsInput = z.infer<typeof saveAiSdkSettingsInputSchema>;
 
 // ---- Live App Snapshot passed to Core AI SDK Tools ----
@@ -88,6 +92,7 @@ export const snapshotInventoryItemSchema = z.object({
   reorderLevel: z.number().int(),
   expiresOn: z.string().nullable(),
 });
+
 export type SnapshotInventoryItem = z.infer<typeof snapshotInventoryItemSchema>;
 
 export const INVENTORY_HISTORY_KINDS = [
@@ -97,7 +102,9 @@ export const INVENTORY_HISTORY_KINDS = [
   'sale',
   'refund',
 ] as const;
+
 export type InventoryHistoryKind = (typeof INVENTORY_HISTORY_KINDS)[number];
+
 export const inventoryHistoryKindSchema = z.enum(INVENTORY_HISTORY_KINDS);
 
 export const snapshotInventoryHistoryEntrySchema = z.object({
@@ -111,6 +118,7 @@ export const snapshotInventoryHistoryEntrySchema = z.object({
   createdAt: z.string(),
   resettable: z.boolean(),
 });
+
 export type SnapshotInventoryHistoryEntry = z.infer<typeof snapshotInventoryHistoryEntrySchema>;
 
 export const snapshotCartLineSchema = z.object({
@@ -137,6 +145,7 @@ export const snapshotSaleSchema = z.object({
   status: z.enum(['paid', 'refunded']),
   totalCents: z.number().int(),
 });
+
 export type SnapshotSale = z.infer<typeof snapshotSaleSchema>;
 
 export const snapshotTaskSchema = z.object({
@@ -206,6 +215,7 @@ export const agentAppSnapshotSchema = z.object({
     expiring: z.array(snapshotExpiringSchema),
   }),
 });
+
 export type AgentAppSnapshot = z.infer<typeof agentAppSnapshotSchema>;
 
 // ---- Typed UI Mutation Actions emitted by Core AI SDK Tools ----
@@ -311,6 +321,7 @@ export const agentUiActionSchema = z.discriminatedUnion('kind', [
     status: z.enum(['backlog', 'todo', 'in_progress', 'for_review']),
   }),
 ]);
+
 export type AgentUiAction = z.infer<typeof agentUiActionSchema>;
 
 export const agentHistoryTurnSchema = z.object({
@@ -325,11 +336,13 @@ export const agentRunChatInputSchema = z.object({
   history: z.array(agentHistoryTurnSchema).max(48),
   snapshot: agentAppSnapshotSchema,
 });
+
 export type AgentRunChatInput = z.infer<typeof agentRunChatInputSchema>;
 
 export const agentCancelChatInputSchema = z.object({
   requestId: z.string().min(1).max(128),
 });
+
 export type AgentCancelChatInput = z.infer<typeof agentCancelChatInputSchema>;
 
 export const agentChatStreamEventSchema = z.discriminatedUnion('kind', [
@@ -370,6 +383,7 @@ export const agentChatStreamEventSchema = z.discriminatedUnion('kind', [
     message: z.string(),
   }),
 ]);
+
 export type AgentChatStreamEvent = z.infer<typeof agentChatStreamEventSchema>;
 
 // ---- Main <-> Core utilityProcess Message Schemas ----
@@ -412,6 +426,7 @@ export const mainToCoreMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('shutdown'),
   }),
 ]);
+
 export type MainToCoreMessage = z.infer<typeof mainToCoreMessageSchema>;
 
 export const coreToMainMessageSchema = z.discriminatedUnion('type', [
@@ -440,4 +455,5 @@ export const coreToMainMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('shutdown_ack'),
   }),
 ]);
+
 export type CoreToMainMessage = z.infer<typeof coreToMainMessageSchema>;

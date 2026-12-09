@@ -32,8 +32,10 @@ export function computeSemanticVector16(text: string): number[] {
 
   for (let i = 0; i < SEMANTIC_AXES.length; i += 1) {
     const pattern = SEMANTIC_AXES[i];
+
     if (pattern !== undefined) {
       const matches = lower.match(pattern);
+
       if (matches !== null && matches.length > 0) {
         vec[i] = (vec[i] ?? 0) + matches.length * 1.0;
       }
@@ -42,18 +44,23 @@ export function computeSemanticVector16(text: string): number[] {
 
   // Last 2 dimensions carry deterministic lexical trigram projection so distinct proper nouns separate cleanly
   const clean = lower.replace(/[^a-z0-9]+/g, ' ').trim();
+
   for (let i = 0; i + 2 < clean.length; i += 1) {
     const h =
       (clean.charCodeAt(i) * 31 + clean.charCodeAt(i + 1) * 17 + clean.charCodeAt(i + 2)) % 97;
+
     const slot = 14 + (h % 2);
     vec[slot] = (vec[slot] ?? 0) + ((h % 7) + 1) * 0.04;
   }
 
   // L2 normalize so cosine similarity in Relate [0, 1] is well-conditioned
   let normSq = 0;
+
   for (const v of vec) {
     normSq += v * v;
   }
+
   const norm = normSq > 0 ? Math.sqrt(normSq) : 1;
+
   return vec.map((v) => Number((v / norm).toFixed(6)));
 }

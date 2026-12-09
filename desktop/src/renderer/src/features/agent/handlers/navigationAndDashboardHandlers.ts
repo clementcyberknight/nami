@@ -26,6 +26,7 @@ export const handleNavigateToPage: AgentToolHandler = (ctx, args) => {
   if (openSettings) {
     ctx.navigation.setSettingsOpen(true);
   }
+
   if (!isAppPage(pageRaw)) {
     if (openSettings) {
       return {
@@ -35,6 +36,7 @@ export const handleNavigateToPage: AgentToolHandler = (ctx, args) => {
         badge: makeBadge('Opened Settings', 'blue'),
       };
     }
+
     return {
       ok: false,
       message: 'Unknown page. Available screens are Chat, Dashboard, Inventory, POS, Sales, and Tasks.',
@@ -44,6 +46,7 @@ export const handleNavigateToPage: AgentToolHandler = (ctx, args) => {
 
   ctx.navigation.setActivePage(pageRaw);
   const label = PAGE_LABELS[pageRaw];
+
   return {
     ok: true,
     message: openSettings ? `Switched to ${label} and opened Settings.` : `Switched to ${label}.`,
@@ -55,9 +58,11 @@ export const handleNavigateToPage: AgentToolHandler = (ctx, args) => {
 export const handleGetDashboardSummary: AgentToolHandler = (ctx, args, now) => {
   const tfArg = readString(args, 'timeframe');
   const timeframe: Timeframe = isTimeframe(tfArg) ? tfArg : ctx.navigation.dashboardTimeframe;
+
   if (isTimeframe(tfArg)) {
     ctx.navigation.setDashboardTimeframe(tfArg);
   }
+
   if (readBoolean(args, 'navigate') === true) {
     ctx.navigation.setActivePage('dashboard');
   }
@@ -81,10 +86,12 @@ export const handleGetDashboardSummary: AgentToolHandler = (ctx, args, now) => {
   const categoryBreakdown = data.categories
     .map((cat) => `${cat.category}: ${formatMoneyWhole(cat.currentCents)}`)
     .join(', ');
+
   const topProductsSummary = data.topProducts
     .slice(0, 3)
     .map((prod) => `${prod.name} (${String(prod.unitsSold)} sold, ${formatMoneyWhole(prod.revenueCents)})`)
     .join('; ');
+
   const expiringSummary =
     urgentExpiring.length > 0
       ? urgentExpiring
@@ -97,6 +104,7 @@ export const handleGetDashboardSummary: AgentToolHandler = (ctx, args, now) => {
       : 'No items expiring within 48 hours';
 
   const periodLabel = TIMEFRAME_LABELS[timeframe];
+
   const summaryMessage =
     `${periodLabel} Dashboard: Revenue is ${formatMoneyWhole(current.revenueCents)} (${revDelta} vs prior period) across ${formatCount(current.orders)} orders (${ordersDelta}), averaging ${formatMoney(avgCents)} per order with ${formatCount(current.itemsSold)} items sold. ` +
     (topCategory !== undefined

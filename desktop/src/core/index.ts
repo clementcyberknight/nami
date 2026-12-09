@@ -4,40 +4,19 @@ import {
   type CoreToMainMessage,
   type MainToCoreMessage,
 } from '@pos/shared/aiAgent';
-import { ingestConversationTurnMemory } from './ai/memoryManager';
+import { ingestConversationTurnMemory, type IngestConversationTurnParams } from './ai/memoryManager';
 import { runPersonalAgentTurn } from './ai/personalAgent';
 import { createCoreLogger, describeCoreError } from './logger';
 import { RelateMemoryClient } from './memory/relateClient';
-
-interface ParentPortLike {
-  on(event: 'message', listener: (messageEvent: { data: unknown }) => void): void;
-  postMessage(message: CoreToMainMessage): void;
-}
+import type { CoreParentPort } from './process';
 
 function resolveDefaultMemoryPath(cwd: string): string {
   const envPath = process.env.RELATE_MEMORY_PATH?.trim() ?? '';
+
   if (envPath !== '') return envPath;
   const repoRoot = basename(cwd).toLowerCase() === 'desktop' ? resolve(cwd, '..') : resolve(cwd);
-  return join(repoRoot, 'data', 'memory.rl');
-}
 
-function resolveParentPort(): ParentPortLike | null {
-  if (!('parentPort' in process)) return null;
-  const candidate: unknown = Reflect.get(process, 'parentPort');
-  if (typeof candidate !== 'object' || candidate === null) return null;
-  const onFn: unknown = Reflect.get(candidate, 'on');
-  const postFn: unknown = Reflect.get(candidate, 'postMessage');
-  if (typeof onFn === 'function' && typeof postFn === 'function') {
-    return {
-      on: (event, listener) => {
-        onFn.call(candidate, event, listener);
-      },
-      postMessage: (msg) => {
-        postFn.call(candidate, msg);
-      },
-    };
-  }
-  return null;
+  return join(repoRoot, 'data', 'memory.rl');
 }
 
 const logger = createCoreLogger('bootstrap');
@@ -69,7 +48,11 @@ if (process.argv.includes('--seed')) {
 
 const relateMemory = new RelateMemoryClient(memoryPath);
 const activeAborts = new Map<string, AbortController>();
-const parentPort = resolveParentPort();
+
+const candidatePort: CoreParentPort | null | undefined =
+  'parentPort' in process ? process.parentPort : null;
+
+const parentPort = candidatePort ?? null;
 let reminderWatchTimer: ReturnType<typeof setInterval> | null = null;
 
 function sendToMain(message: CoreToMainMessage): void {
@@ -86,8 +69,8 @@ function pollDueReminders(): void {
         sendToMain({ type: 'reminder_due', payload });
       }
     })
-    .catch((err: unknown) => {
-      logger.warn('Due-reminder watcher poll failed', describeCoreError(err));
+    .catch((cause: unknown) => {
+      logger.warn('Due-reminder watcher poll failed', describeCoreError(cause));
     });
 }
 
@@ -105,50 +88,66 @@ function handleMainMessage(msg: MainToCoreMessage): void {
           sendToMain({ type: 'stream_event', event });
         },
       })
-        .catch((err: unknown) => {
-          logger.error('Unhandled error in runPersonalAgentTurn', describeCoreError(err));
+        .catch((cause: unknown) => {
+          logger.error('Unhandled error in runPersonalAgentTurn', describeCoreError(cause));
           sendToMain({
             type: 'stream_event',
             event: {
               kind: 'turn_error',
               requestId: msg.input.requestId,
-              message: err instanceof Error ? err.message : 'Internal core agent failure',
+              message: cause instanceof Error ? cause.message : 'Internal core agent failure',
             },
           });
         })
         .finally(() => {
           activeAborts.delete(msg.input.requestId);
         });
+
       return;
     }
 
     case 'cancel_chat': {
       const existing = activeAborts.get(msg.requestId);
+
       if (existing !== undefined) {
         existing.abort();
         activeAborts.delete(msg.requestId);
       }
+
       return;
     }
 
     case 'memory_command': {
-      const execPromise =
-        msg.command.kind === 'ingest_turn'
-          ? ingestConversationTurnMemory({
-              relateMemory,
-              ...(msg.resolvedConfig !== undefined ? { config: msg.resolvedConfig } : {}),
-              source: msg.command.source,
-              userText: msg.command.userText,
-              assistantText: msg.command.assistantText,
-              ...(msg.command.ownerName !== undefined ? { ownerName: msg.command.ownerName } : {}),
-              ...(msg.command.businessName !== undefined
-                ? { businessName: msg.command.businessName }
-                : {}),
-              ...(msg.command.hadExplicitMemoryToolCall !== undefined
-                ? { hadExplicitMemoryToolCall: msg.command.hadExplicitMemoryToolCall }
-                : {}),
-            })
-          : relateMemory.executeCommand(msg.command);
+      let execPromise: ReturnType<typeof relateMemory.executeCommand>;
+
+      if (msg.command.kind === 'ingest_turn') {
+        const ingestParams: IngestConversationTurnParams = {
+          relateMemory,
+          source: msg.command.source,
+          userText: msg.command.userText,
+          assistantText: msg.command.assistantText,
+        };
+
+        if (msg.resolvedConfig !== undefined) {
+          ingestParams.config = msg.resolvedConfig;
+        }
+
+        if (msg.command.ownerName !== undefined) {
+          ingestParams.ownerName = msg.command.ownerName;
+        }
+
+        if (msg.command.businessName !== undefined) {
+          ingestParams.businessName = msg.command.businessName;
+        }
+
+        if (msg.command.hadExplicitMemoryToolCall !== undefined) {
+          ingestParams.hadExplicitMemoryToolCall = msg.command.hadExplicitMemoryToolCall;
+        }
+
+        execPromise = ingestConversationTurnMemory(ingestParams);
+      } else {
+        execPromise = relateMemory.executeCommand(msg.command);
+      }
 
       execPromise
         .then((result) => {
@@ -158,14 +157,15 @@ function handleMainMessage(msg: MainToCoreMessage): void {
             result,
           });
         })
-        .catch((err: unknown) => {
-          logger.error('Relate memory command failed', describeCoreError(err));
+        .catch((cause: unknown) => {
+          logger.error('Relate memory command failed', describeCoreError(cause));
           sendToMain({
             type: 'memory_error',
             requestId: msg.requestId,
-            message: err instanceof Error ? err.message : 'Relate graph command failed',
+            message: cause instanceof Error ? cause.message : 'Relate graph command failed',
           });
         });
+
       return;
     }
 
@@ -174,9 +174,11 @@ function handleMainMessage(msg: MainToCoreMessage): void {
         clearInterval(reminderWatchTimer);
         reminderWatchTimer = null;
       }
+
       for (const controller of activeAborts.values()) {
         controller.abort();
       }
+
       activeAborts.clear();
       relateMemory.close();
       sendToMain({ type: 'shutdown_ack' });
@@ -188,10 +190,13 @@ function handleMainMessage(msg: MainToCoreMessage): void {
 if (parentPort !== null) {
   parentPort.on('message', (event) => {
     const parsed = mainToCoreMessageSchema.safeParse(event.data);
+
     if (!parsed.success) {
       logger.warn('Rejected invalid message from main process');
+
       return;
     }
+
     handleMainMessage(parsed.data);
   });
   reminderWatchTimer = setInterval(pollDueReminders, 2_000);

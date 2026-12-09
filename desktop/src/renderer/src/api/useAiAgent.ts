@@ -54,6 +54,7 @@ export function useAiSdkSettings(): UseAiSdkSettingsResult {
       .getSettings()
       .then((res) => {
         if (!active) return;
+
         if (res.ok) {
           setAiSettings(res.data);
         } else {
@@ -62,12 +63,15 @@ export function useAiSdkSettings(): UseAiSdkSettingsResult {
             reason: res.error.message,
           });
         }
+
         setIsAiSettingsLoading(false);
       })
-      .catch((err: unknown) => {
-        logger.error('Failed to load AI SDK settings', describeError(err));
+      .catch((cause: unknown) => {
+        logger.error('Failed to load AI SDK settings', describeError(cause));
+
         if (active) setIsAiSettingsLoading(false);
       });
+
     return () => {
       active = false;
     };
@@ -76,6 +80,7 @@ export function useAiSdkSettings(): UseAiSdkSettingsResult {
   const saveAiSettings = useCallback(
     async (input: SaveAiSdkSettingsInput): Promise<Result<AiSdkSettings>> => {
       const res = await aiAgentDesktopClient.saveSettings(input);
+
       if (res.ok) {
         setAiSettings(res.data);
       } else {
@@ -84,6 +89,7 @@ export function useAiSdkSettings(): UseAiSdkSettingsResult {
           reason: res.error.message,
         });
       }
+
       return res;
     },
     [],

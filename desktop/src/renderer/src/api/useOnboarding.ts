@@ -30,21 +30,24 @@ export function useOnboarding(): UseOnboardingResult {
       .getOnboardingProfile()
       .then((result) => {
         if (!active) return;
+
         if (!result.ok) {
           setState({ status: 'error', message: result.error.message });
+
           return;
         }
+
         setState(
           result.data === null
             ? { status: 'needs_onboarding' }
             : { status: 'ready', profile: result.data },
         );
       })
-      .catch((err: unknown) => {
+      .catch((cause: unknown) => {
         if (!active) return;
         setState({
           status: 'error',
-          message: err instanceof Error ? err.message : 'Unable to load workspace profile',
+          message: cause instanceof Error ? cause.message : 'Unable to load workspace profile',
         });
       });
 
@@ -56,16 +59,20 @@ export function useOnboarding(): UseOnboardingResult {
   const submitProfile = useCallback(async (input: SaveOnboardingInput): Promise<void> => {
     setSaveError(null);
     setState({ status: 'saving', businessName: input.businessName });
+
     try {
       const [result] = await Promise.all([
         window.posDesktop.saveOnboardingProfile(input),
         wait(PROVISIONING_SKELETON_MS),
       ]);
+
       if (!result.ok) {
         setSaveError(result.error.message);
         setState({ status: 'needs_onboarding' });
+
         return;
       }
+
       setState({ status: 'ready', profile: result.data });
     } catch (err: unknown) {
       setSaveError(err instanceof Error ? err.message : 'Could not save your restaurant profile');
@@ -77,10 +84,13 @@ export function useOnboarding(): UseOnboardingResult {
     setState({ status: 'loading' });
     setSaveError(null);
     const result = await window.posDesktop.resetOnboardingProfile();
+
     if (!result.ok) {
       setState({ status: 'error', message: result.error.message });
+
       return;
     }
+
     setState({ status: 'needs_onboarding' });
   }, []);
 

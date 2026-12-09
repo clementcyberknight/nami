@@ -48,13 +48,17 @@ function playGentleAttentionChime(): void {
 
 function pickEnglishSpeechVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
   const voices = synth.getVoices();
+
   if (voices.length === 0) return null;
+
   const preferred = voices.find(
     (v) =>
       v.lang.toLowerCase().startsWith('en') &&
       /\b(?:aria|jenny|samantha|natural|google|zira|female)\b/i.test(v.name),
   );
+
   if (preferred !== undefined) return preferred;
+
   return voices.find((v) => v.lang.toLowerCase().startsWith('en')) ?? voices[0] ?? null;
 }
 
@@ -79,6 +83,7 @@ export function useProactiveReminders(params: {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+
     setProactiveSpeaking(false);
   }, []);
 
@@ -87,6 +92,7 @@ export function useProactiveReminders(params: {
       clearTimeout(autoDismissTimerRef.current);
       autoDismissTimerRef.current = null;
     }
+
     stopLocalSpeech();
     setProactiveReminderText(null);
     setProactiveReminderBadge(null);
@@ -120,6 +126,7 @@ export function useProactiveReminders(params: {
       if (autoDismissTimerRef.current !== null) {
         clearTimeout(autoDismissTimerRef.current);
       }
+
       autoDismissTimerRef.current = setTimeout(() => {
         autoDismissTimerRef.current = null;
         setProactiveSpeaking(false);
@@ -132,6 +139,7 @@ export function useProactiveReminders(params: {
           sessionId: VOICE_SESSION_ID,
           text: `[PROACTIVE DUE REMINDER FROM RELATE MEMORY] Speak this reminder out loud naturally in one warm sentence right now: "${event.spokenPrompt}"`,
         });
+
         return;
       }
 
@@ -146,20 +154,25 @@ export function useProactiveReminders(params: {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(event.spokenPrompt);
         const chosenVoice = pickEnglishSpeechVoice(window.speechSynthesis);
+
         if (chosenVoice !== null) {
           utterance.voice = chosenVoice;
         }
+
         utterance.rate = 1.0;
         utterance.pitch = 1.02;
         utterance.onstart = () => {
           setProactiveSpeaking(true);
         };
+
         utterance.onend = () => {
           setProactiveSpeaking(false);
         };
+
         utterance.onerror = () => {
           setProactiveSpeaking(false);
         };
+
         setProactiveSpeaking(true);
         window.speechSynthesis.speak(utterance);
       } catch (err: unknown) {
@@ -169,11 +182,14 @@ export function useProactiveReminders(params: {
     };
 
     const unsubscribe = relateMemoryDesktopClient.subscribeDueReminders(handleDueReminder);
+
     return () => {
       unsubscribe();
+
       if (autoDismissTimerRef.current !== null) {
         clearTimeout(autoDismissTimerRef.current);
       }
+
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }

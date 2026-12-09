@@ -37,6 +37,7 @@ export function isVoiceMemoryWriteToolName(name: string): boolean {
 function toMemoryTopic(raw: string | undefined): MemoryTopic {
   if (raw === undefined) return 'BusinessProfile';
   const match = MEMORY_TOPICS.find((topic) => topic.toLowerCase() === raw.toLowerCase());
+
   return match ?? 'BusinessProfile';
 }
 
@@ -196,6 +197,7 @@ export async function executeVoiceMemoryTool(
   runMemory: (command: MemoryCommand) => Promise<Result<MemoryCommandResult>>,
 ): Promise<AgentToolExecutionResult> {
   const parsedArgs = parseJsonObject(rawArgsJson);
+
   if (!parsedArgs.ok) {
     return {
       ok: false,
@@ -203,6 +205,7 @@ export async function executeVoiceMemoryTool(
       payload: { ok: false },
     };
   }
+
   const args = parsedArgs.data;
 
   let command: MemoryCommand;
@@ -217,9 +220,11 @@ export async function executeVoiceMemoryTool(
     case 'memory_remember_fact': {
       const slot = readString(args, 'slot') ?? 'business/fact';
       const text = readString(args, 'text') ?? '';
+
       if (!text) {
         return { ok: false, message: 'Provide fact text to remember.', payload: { ok: false } };
       }
+
       const topic = toMemoryTopic(readString(args, 'topic'));
       command = { kind: 'remember_fact', slot, text, topic };
       badgeLabel = `Relate · Saved ${topic}`;
@@ -228,9 +233,11 @@ export async function executeVoiceMemoryTool(
 
     case 'memory_search_graph': {
       const query = readString(args, 'query') ?? '';
+
       if (!query) {
         return { ok: false, message: 'Provide a search query for Relate.', payload: { ok: false } };
       }
+
       command = { kind: 'search_memory', query };
       badgeLabel = `Relate · "${query}"`;
       break;
@@ -238,9 +245,11 @@ export async function executeVoiceMemoryTool(
 
     case 'memory_log_shift_note': {
       const text = readString(args, 'text') ?? '';
+
       if (!text) {
         return { ok: false, message: 'Provide shift note text.', payload: { ok: false } };
       }
+
       const topic = toMemoryTopic(readString(args, 'topic') ?? 'FrontOfHouse');
       const sevRaw = readString(args, 'severity');
       const severity = sevRaw === 'warning' || sevRaw === 'urgent' ? sevRaw : 'info';
@@ -248,16 +257,24 @@ export async function executeVoiceMemoryTool(
       const guestName = readString(args, 'guest_name');
       const followUpReminderText = readString(args, 'follow_up_reminder');
       const followUpDueText = readString(args, 'follow_up_due');
-      command = {
+
+      const logNoteCommand: Extract<MemoryCommand, { kind: 'log_note' }> = {
         kind: 'log_note',
         text,
         topic,
         severity,
-        ...(supplierName !== undefined ? { supplierName } : {}),
-        ...(guestName !== undefined ? { guestName } : {}),
-        ...(followUpReminderText !== undefined ? { followUpReminderText } : {}),
-        ...(followUpDueText !== undefined ? { followUpDueText } : {}),
       };
+
+      if (supplierName !== undefined) logNoteCommand.supplierName = supplierName;
+
+      if (guestName !== undefined) logNoteCommand.guestName = guestName;
+
+      if (followUpReminderText !== undefined) {
+        logNoteCommand.followUpReminderText = followUpReminderText;
+      }
+
+      if (followUpDueText !== undefined) logNoteCommand.followUpDueText = followUpDueText;
+      command = logNoteCommand;
       badgeLabel = `Relate Note · ${topic}`;
       break;
     }
@@ -265,9 +282,11 @@ export async function executeVoiceMemoryTool(
     case 'memory_manage_reminder': {
       const actionRaw = readString(args, 'action') ?? 'create';
       const textOrQuery = readString(args, 'text_or_query') ?? '';
+
       if (!textOrQuery) {
         return { ok: false, message: 'Provide reminder text or query.', payload: { ok: false } };
       }
+
       if (actionRaw === 'complete') {
         command = { kind: 'complete_reminder', query: textOrQuery };
         badgeLabel = 'Relate · Reminder Done';
@@ -276,43 +295,57 @@ export async function executeVoiceMemoryTool(
         const dueText = readString(args, 'due_text');
         const prioRaw = readString(args, 'priority');
         const priority = prioRaw === 'high' || prioRaw === 'low' ? prioRaw : 'medium';
-        command = {
+
+        const createReminderCommand: Extract<MemoryCommand, { kind: 'create_reminder' }> = {
           kind: 'create_reminder',
           text: textOrQuery,
           topic,
-          ...(dueText !== undefined ? { dueText } : {}),
           priority,
         };
+
+        if (dueText !== undefined) createReminderCommand.dueText = dueText;
+        command = createReminderCommand;
         badgeLabel = 'Relate · Reminder Added';
       }
+
       break;
     }
 
     case 'memory_upsert_guest': {
       const name = readString(args, 'name') ?? '';
+
       if (!name) {
         return { ok: false, message: 'Provide the guest name.', payload: { ok: false } };
       }
+
       const allergies = readString(args, 'allergies');
       const preferences = readString(args, 'preferences');
       const tierRaw = readString(args, 'vip_tier');
+
       const vipTier =
         tierRaw === 'vip' || tierRaw === 'owner_circle' ? tierRaw : 'regular';
+
       const recoveryContext = readString(args, 'recovery_context');
-      command = {
+
+      const upsertGuestCommand: Extract<MemoryCommand, { kind: 'upsert_guest' }> = {
         kind: 'upsert_guest',
         name,
-        ...(allergies !== undefined ? { allergies } : {}),
-        ...(preferences !== undefined ? { preferences } : {}),
         vipTier,
-        ...(recoveryContext !== undefined ? { recoveryContext } : {}),
       };
+
+      if (allergies !== undefined) upsertGuestCommand.allergies = allergies;
+
+      if (preferences !== undefined) upsertGuestCommand.preferences = preferences;
+
+      if (recoveryContext !== undefined) upsertGuestCommand.recoveryContext = recoveryContext;
+      command = upsertGuestCommand;
       badgeLabel = `Relate Guest · ${name}`;
       break;
     }
   }
 
   const res = await runMemory(command);
+
   if (!res.ok) {
     return {
       ok: false,
@@ -322,6 +355,7 @@ export async function executeVoiceMemoryTool(
   }
 
   const data = res.data;
+
   return {
     ok: data.ok,
     message: data.summary,

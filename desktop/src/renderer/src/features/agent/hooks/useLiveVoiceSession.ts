@@ -23,6 +23,14 @@ import {
 
 const VOICE_SESSION_ID = 'maya-live-voice';
 
+interface MutableAppendVoiceMessageInput {
+  threadId?: string | undefined;
+  role: 'user' | 'assistant';
+  content: string;
+  source?: 'chat' | 'voice' | undefined;
+  toolBadges?: readonly ChatToolBadge[] | undefined;
+}
+
 export interface UseLiveVoiceSessionParams {
   readonly controllerRef: RefObject<AgentAppController>;
   readonly pendingCandidatesRef: RefObject<readonly ProductCandidate[]>;
@@ -66,6 +74,7 @@ export function useLiveVoiceSession({
   const voiceActiveRef = useRef(false);
   const agentSpeakingRef = useRef(false);
   const voiceThreadIdRef = useRef<string | null>(null);
+
   const currentVoiceTurnRef = useRef<{
     userTranscript: string;
     hadExplicitMemoryWrite: boolean;
@@ -73,6 +82,7 @@ export function useLiveVoiceSession({
     userTranscript: '',
     hadExplicitMemoryWrite: false,
   });
+
   const activeVoiceReplyRef = useRef<{
     threadId: string;
     messageId: string;
@@ -84,6 +94,7 @@ export function useLiveVoiceSession({
     playbackRef.current ??= new Pcm16PlaybackQueue((speaking) => {
       agentSpeakingRef.current = speaking;
       micStreamerRef.current?.setAgentSpeaking(speaking);
+
       if (speaking) {
         setOrbPose('speaking');
       } else if (voiceActiveRef.current) {
@@ -92,12 +103,14 @@ export function useLiveVoiceSession({
         setOrbPose('idle');
       }
     });
+
     return playbackRef.current;
   }, []);
 
   const syncContext = useCallback((): void => {
     const ctrl = controllerRef.current;
     const briefing = memoryBriefingRef.current;
+
     const extraNames =
       briefing === null
         ? []
@@ -105,16 +118,19 @@ export function useLiveVoiceSession({
             ...briefing.guests.map((g) => g.name),
             ...briefing.suppliers.map((s) => s.name),
           ];
+
     const phrases = buildMayaVocabularyPhrases(
       ctrl.inventory.items.map((item) => item.name),
       extraNames,
     );
+
     const instructions = buildMayaAgentInstructions(
       ctrl,
       'voice',
       pendingCandidatesRef.current,
       briefing,
     );
+
     void voiceDesktopClient.updateContext({
       sessionId: VOICE_SESSION_ID,
       instructions,
@@ -129,6 +145,7 @@ export function useLiveVoiceSession({
       sessionId: VOICE_SESSION_ID,
       audioEndMs: playedMs,
     });
+
     if (voiceActiveRef.current) {
       setOrbPose('listening');
     }
@@ -153,6 +170,7 @@ export function useLiveVoiceSession({
         case 'session_ready':
           setVoiceConnecting(false);
           setOrbPose('listening');
+
           return;
 
         case 'speech_started':
@@ -161,11 +179,14 @@ export function useLiveVoiceSession({
           } else {
             setOrbPose('listening');
           }
+
           setLiveReply('');
+
           return;
 
         case 'speech_stopped':
           setOrbPose('thinking');
+
           return;
 
         case 'user_transcript': {
@@ -175,35 +196,50 @@ export function useLiveVoiceSession({
             userTranscript: event.transcript,
             hadExplicitMemoryWrite: false,
           };
-          const appended = chatThreadsRef.current.appendMessage({
-            ...(voiceThreadIdRef.current !== null ? { threadId: voiceThreadIdRef.current } : {}),
+
+          const userMsgInput: MutableAppendVoiceMessageInput = {
             role: 'user',
             content: event.transcript,
             source: 'voice',
-          });
+          };
+
+          if (voiceThreadIdRef.current !== null) {
+            userMsgInput.threadId = voiceThreadIdRef.current;
+          }
+
+          const appended = chatThreadsRef.current.appendMessage(userMsgInput);
           voiceThreadIdRef.current = appended.threadId;
           activeVoiceReplyRef.current = null;
+
           return;
         }
 
         case 'response_started':
           if (!agentSpeakingRef.current) setOrbPose('thinking');
+
           return;
 
         case 'audio_delta':
           ensurePlayback().enqueuePcm16Base64(event.itemId, event.deltaBase64);
+
           return;
 
         case 'agent_transcript_delta': {
           setLiveReply((prev) => `${prev}${event.delta}`);
           const currentReply = activeVoiceReplyRef.current;
+
           if (currentReply === null) {
-            const appended = chatThreadsRef.current.appendMessage({
-              ...(voiceThreadIdRef.current !== null ? { threadId: voiceThreadIdRef.current } : {}),
+            const assistantMsgInput: MutableAppendVoiceMessageInput = {
               role: 'assistant',
               content: event.delta,
               source: 'voice',
-            });
+            };
+
+            if (voiceThreadIdRef.current !== null) {
+              assistantMsgInput.threadId = voiceThreadIdRef.current;
+            }
+
+            const appended = chatThreadsRef.current.appendMessage(assistantMsgInput);
             voiceThreadIdRef.current = appended.threadId;
             activeVoiceReplyRef.current = {
               threadId: appended.threadId,
@@ -218,15 +254,18 @@ export function useLiveVoiceSession({
               toolBadges: currentReply.badges,
             });
           }
+
           return;
         }
 
         case 'function_call': {
           setOrbPose('thinking');
+
           const finalizeToolCall = (result: AgentToolExecutionResult): void => {
             if (result.badge !== undefined) {
               setLastVoiceBadge(result.badge);
               const currentReply = activeVoiceReplyRef.current;
+
               if (currentReply !== null) {
                 currentReply.badges.push(result.badge);
                 chatThreadsRef.current.updateMessage(
@@ -237,15 +276,18 @@ export function useLiveVoiceSession({
                   },
                 );
               } else {
-                const appended = chatThreadsRef.current.appendMessage({
-                  ...(voiceThreadIdRef.current !== null
-                    ? { threadId: voiceThreadIdRef.current }
-                    : {}),
+                const toolMsgInput: MutableAppendVoiceMessageInput = {
                   role: 'assistant',
                   content: result.message,
                   source: 'voice',
                   toolBadges: [result.badge],
-                });
+                };
+
+                if (voiceThreadIdRef.current !== null) {
+                  toolMsgInput.threadId = voiceThreadIdRef.current;
+                }
+
+                const appended = chatThreadsRef.current.appendMessage(toolMsgInput);
                 voiceThreadIdRef.current = appended.threadId;
                 activeVoiceReplyRef.current = {
                   threadId: appended.threadId,
@@ -255,6 +297,7 @@ export function useLiveVoiceSession({
                 };
               }
             }
+
             void voiceDesktopClient.submitToolOutput({
               sessionId: VOICE_SESSION_ID,
               callId: event.callId,
@@ -271,6 +314,7 @@ export function useLiveVoiceSession({
             if (isVoiceMemoryWriteToolName(event.name)) {
               currentVoiceTurnRef.current.hadExplicitMemoryWrite = true;
             }
+
             void executeVoiceMemoryTool(
               event.name,
               event.argumentsJson,
@@ -281,6 +325,7 @@ export function useLiveVoiceSession({
               executeAgentTool(controllerRef.current, event.name, event.argumentsJson),
             );
           }
+
           return;
         }
 
@@ -299,26 +344,33 @@ export function useLiveVoiceSession({
 
           if (finishedUserText !== '' && !hadExplicitMemoryWrite) {
             const briefing = memoryBriefingRef.current;
-            void executeMemoryCommand({
+
+            const ingestCommand: Extract<MemoryCommand, { kind: 'ingest_turn' }> = {
               kind: 'ingest_turn',
               source: 'voice',
               userText: finishedUserText,
               assistantText: finishedReply?.text ?? '',
-              ...(briefing?.ownerName !== null && briefing?.ownerName !== undefined
-                ? { ownerName: briefing.ownerName }
-                : {}),
-              ...(briefing?.businessName !== null && briefing?.businessName !== undefined
-                ? { businessName: briefing.businessName }
-                : {}),
               hadExplicitMemoryToolCall: false,
-            }).then((res) => {
+            };
+
+            if (briefing?.ownerName !== null && briefing?.ownerName !== undefined) {
+              ingestCommand.ownerName = briefing.ownerName;
+            }
+
+            if (briefing?.businessName !== null && briefing?.businessName !== undefined) {
+              ingestCommand.businessName = briefing.businessName;
+            }
+
+            void executeMemoryCommand(ingestCommand).then((res) => {
               if (!res.ok) return;
+
               const persistedCount =
                 res.data.matchedFacts.length +
                 res.data.matchedGuests.length +
                 res.data.matchedSuppliers.length +
                 res.data.matchedNotes.length +
                 res.data.matchedReminders.length;
+
               if (persistedCount <= 0) return;
 
               const autoBadge: ChatToolBadge = {
@@ -326,7 +378,9 @@ export function useLiveVoiceSession({
                 label: `Relate · Voice Memory (${String(persistedCount)})`,
                 tone: 'lime',
               };
+
               setLastVoiceBadge(autoBadge);
+
               if (finishedReply !== null) {
                 const nextBadges = [...finishedReply.badges, autoBadge];
                 chatThreadsRef.current.updateMessage(
@@ -337,15 +391,19 @@ export function useLiveVoiceSession({
                   },
                 );
               }
+
               syncContext();
             });
           }
+
           return;
         }
 
         case 'error':
           setVoiceError(event.message);
+
           if (event.fatal) void stopVoiceSession();
+
           return;
 
         case 'closed':
@@ -357,6 +415,7 @@ export function useLiveVoiceSession({
             void micStreamerRef.current?.stop();
             playbackRef.current?.stopAndGetPlayedMs();
           }
+
           return;
 
         case 'audio_done':
@@ -365,6 +424,7 @@ export function useLiveVoiceSession({
     };
 
     const unsubscribe = voiceDesktopClient.subscribeEvents(handleEvent);
+
     return () => {
       unsubscribe();
     };
@@ -393,16 +453,21 @@ export function useLiveVoiceSession({
     if (voiceActiveRef.current) {
       if (agentSpeakingRef.current) {
         interruptVoiceOutput();
+
         return;
       }
+
       await stopVoiceSession();
+
       return;
     }
 
     const latestSettingsRes = await voiceDesktopClient.getSettings();
     const configured = latestSettingsRes.ok ? latestSettingsRes.data.isConfigured : isConfiguredFallback;
+
     if (!configured) {
       setVoiceError('Add your ZOOM_API_KEY in Settings to start live voice.');
+
       return;
     }
 
@@ -414,6 +479,7 @@ export function useLiveVoiceSession({
 
     const ctrl = controllerRef.current;
     const briefing = memoryBriefingRef.current;
+
     const extraNames =
       briefing === null
         ? []
@@ -421,10 +487,12 @@ export function useLiveVoiceSession({
             ...briefing.guests.map((g) => g.name),
             ...briefing.suppliers.map((s) => s.name),
           ];
+
     const phrases = buildMayaVocabularyPhrases(
       ctrl.inventory.items.map((item) => item.name),
       extraNames,
     );
+
     const instructions = buildMayaAgentInstructions(
       ctrl,
       'voice',
@@ -446,6 +514,7 @@ export function useLiveVoiceSession({
       setVoiceError(
         startRes.ok ? 'ZOOM_API_KEY is missing. Configure it in Settings.' : startRes.error.message,
       );
+
       return;
     }
 

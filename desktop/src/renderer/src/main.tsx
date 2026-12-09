@@ -4,6 +4,7 @@ import '@/styles/globals.css';
 import { App } from './App';
 
 const container = document.getElementById('root');
+
 if (container === null) {
   throw new Error('Root element #root not found');
 }

@@ -12,6 +12,7 @@ import { z } from 'zod';
  */
 
 export const SUPPORTED_CURRENCIES = ['USD', 'NGN', 'EUR', 'GBP', 'JPY', 'KWD'] as const;
+
 export type CurrencyCode = (typeof SUPPORTED_CURRENCIES)[number];
 
 export interface CurrencySpec {
@@ -44,6 +45,7 @@ export function assertSafeMinorUnits(value: number, label = 'amount'): number {
   if (!Number.isSafeInteger(value)) {
     throw new RangeError(`${label} must be a safe integer in minor units`);
   }
+
   return value;
 }
 
@@ -51,6 +53,7 @@ function toSafeNumber(value: bigint, label = 'result'): number {
   if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(-Number.MAX_SAFE_INTEGER)) {
     throw new RangeError(`${label} exceeds safe integer bounds`);
   }
+
   return Number(value);
 }
 
@@ -67,6 +70,7 @@ export function divideAndRoundBigInt(
   if (denominator <= 0n) {
     throw new RangeError('denominator must be a positive integer');
   }
+
   if (numerator === 0n) return 0n;
 
   const negative = numerator < 0n;
@@ -76,6 +80,7 @@ export function divideAndRoundBigInt(
   const twiceRemainder = remainder * 2n;
 
   let rounded = quotient;
+
   if (twiceRemainder > denominator) {
     rounded = quotient + 1n;
   } else if (twiceRemainder === denominator) {
@@ -92,9 +97,11 @@ export function divideAndRoundBigInt(
 /** Exact addition of minor-unit integers with safe-integer guard. */
 export function sumMinor(values: readonly number[]): number {
   let acc = 0n;
+
   for (const value of values) {
     acc += BigInt(assertSafeMinorUnits(value));
   }
+
   return toSafeNumber(acc, 'sumMinor');
 }
 
@@ -102,6 +109,7 @@ export function sumMinor(values: readonly number[]): number {
 export function subtractMinor(leftMinor: number, rightMinor: number): number {
   assertSafeMinorUnits(leftMinor, 'leftMinor');
   assertSafeMinorUnits(rightMinor, 'rightMinor');
+
   return toSafeNumber(BigInt(leftMinor) - BigInt(rightMinor), 'subtractMinor');
 }
 
@@ -109,6 +117,7 @@ export function subtractMinor(leftMinor: number, rightMinor: number): number {
 export function multiplyMinor(unitPriceMinor: number, quantity: number): number {
   assertSafeMinorUnits(unitPriceMinor, 'unitPriceMinor');
   assertSafeMinorUnits(quantity, 'quantity');
+
   return toSafeNumber(BigInt(unitPriceMinor) * BigInt(quantity), 'multiplyMinor');
 }
 
@@ -124,10 +133,13 @@ export function calculateTaxMinor(
 ): number {
   assertSafeMinorUnits(amountMinor, 'amountMinor');
   assertSafeMinorUnits(taxRateBps, 'taxRateBps');
+
   if (taxRateBps < 0) {
     throw new RangeError('taxRateBps must be non-negative');
   }
+
   const tax = divideAndRoundBigInt(BigInt(amountMinor) * BigInt(taxRateBps), BASIS_POINTS_SCALE, mode);
+
   return toSafeNumber(tax, 'calculateTaxMinor');
 }
 
@@ -138,15 +150,19 @@ export function calculateTaxMinor(
  */
 export function allocateMinor(totalMinor: number, weights: readonly number[]): readonly number[] {
   assertSafeMinorUnits(totalMinor, 'totalMinor');
+
   if (weights.length === 0) return [];
 
   const bigWeights = weights.map((weight) => {
     assertSafeMinorUnits(weight, 'weight');
+
     if (weight < 0) throw new RangeError('weights must be non-negative');
+
     return BigInt(weight);
   });
 
   const weightSum = bigWeights.reduce((acc, w) => acc + w, 0n);
+
   if (weightSum === 0n) {
     throw new RangeError('sum of weights must be greater than zero');
   }
@@ -156,6 +172,7 @@ export function allocateMinor(totalMinor: number, weights: readonly number[]): r
 
   const shares = bigWeights.map((weight, index) => {
     const product = absTotal * weight;
+
     return {
       index,
       base: product / weightSum,
@@ -168,11 +185,13 @@ export function allocateMinor(totalMinor: number, weights: readonly number[]): r
   // Distribute leftover minor units to the largest fractional remainders (tie-break by original order).
   const byRemainder = [...shares].sort((a, b) => {
     if (b.remainder !== a.remainder) return b.remainder > a.remainder ? 1 : -1;
+
     return a.index - b.index;
   });
 
   for (let i = 0; i < byRemainder.length && remainderUnits > 0n; i += 1) {
     const target = byRemainder[i];
+
     if (target !== undefined) {
       target.base += 1n;
       remainderUnits -= 1n;
@@ -193,6 +212,7 @@ export function parseMajorToMinor(
   options?: { readonly allowEmptyAsZero?: boolean },
 ): number | null {
   const cleaned = raw.trim().replaceAll(',', '');
+
   if (cleaned === '') {
     return options?.allowEmptyAsZero === true ? 0 : null;
   }
@@ -200,19 +220,24 @@ export function parseMajorToMinor(
   if (exponent === 0) {
     if (!/^\d+$/.test(cleaned)) return null;
     const value = BigInt(cleaned);
+
     if (value > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+
     return Number(value);
   }
 
   const pattern = new RegExp(`^(\\d+)(?:\\.(\\d{1,${String(exponent)}}))?$`);
   const match = pattern.exec(cleaned);
+
   if (match === null) return null;
 
   const wholePart = match[1] ?? '0';
   const fracPart = (match[2] ?? '').padEnd(exponent, '0');
   const scale = 10n ** BigInt(exponent);
   const minor = BigInt(wholePart) * scale + BigInt(fracPart);
+
   if (minor > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+
   return Number(minor);
 }
 
@@ -223,11 +248,14 @@ export function parseMajorToMinor(
 export function parsePercentToBps(raw: string, maxBps = MAX_TAX_RATE_BPS): number | null {
   const cleaned = raw.trim();
   const match = /^(\d{1,2})(?:\.(\d{1,2}))?$/.exec(cleaned);
+
   if (match === null) return null;
   const whole = Number(match[1]);
   const frac = Number((match[2] ?? '').padEnd(2, '0'));
   const bps = whole * 100 + frac;
+
   if (!Number.isSafeInteger(bps) || bps < 0 || bps > maxBps) return null;
+
   return bps;
 }
 
@@ -236,8 +264,10 @@ export function formatBpsPercent(bps: number): string {
   assertSafeMinorUnits(bps, 'bps');
   const whole = Math.trunc(bps / 100);
   const frac = Math.abs(bps % 100);
+
   if (frac === 0) return `${String(whole)}%`;
   const fracStr = String(frac).padStart(2, '0').replace(/0$/, '');
+
   return `${String(whole)}.${fracStr}%`;
 }
 
@@ -246,11 +276,14 @@ export function minorToDecimalString(amountMinor: number, exponent: 0 | 2 | 3 = 
   assertSafeMinorUnits(amountMinor, 'amountMinor');
   const negative = amountMinor < 0;
   const abs = BigInt(Math.abs(amountMinor));
+
   if (exponent === 0) {
     return `${negative ? '-' : ''}${abs.toString()}`;
   }
+
   const scale = 10n ** BigInt(exponent);
   const whole = abs / scale;
   const frac = (abs % scale).toString().padStart(exponent, '0');
+
   return `${negative ? '-' : ''}${whole.toString()}.${frac}`;
 }

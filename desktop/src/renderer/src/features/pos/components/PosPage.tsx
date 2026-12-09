@@ -20,6 +20,7 @@ export function PosPage() {
   const { items } = useInventory();
   const { taxRateBps, activeShift } = useStoreOperations();
   const { posSearchQuery, setPosSearchQuery, posCategory, setPosCategory } = useNavigation();
+
   const {
     lines,
     totals,
@@ -52,6 +53,7 @@ export function PosPage() {
 
   const filteredItems = useMemo(() => {
     const needle = posSearchQuery.trim().toLowerCase();
+
     return items.filter(
       (item) =>
         (activeCategory === ALL_CATEGORY || item.category === activeCategory) &&
@@ -63,9 +65,11 @@ export function PosPage() {
 
   const quantityByItemId = useMemo(() => {
     const map = new Map<string, number>();
+
     for (const line of lines) {
       map.set(line.itemId, line.quantity);
     }
+
     return map;
   }, [lines]);
 
@@ -83,6 +87,7 @@ export function PosPage() {
   const handleSearchKeyDown = (event: { readonly key: string; readonly preventDefault: () => void }): void => {
     if (event.key !== 'Enter') return;
     const firstAvailable = filteredItems.find((item) => item.quantity > (quantityByItemId.get(item.id) ?? 0));
+
     if (filteredItems.length === 1 && firstAvailable !== undefined) {
       event.preventDefault();
       handleSelectProduct(firstAvailable);
@@ -113,11 +118,10 @@ export function PosPage() {
             selectedKeys={[activeCategory]}
             onSelectionChange={(keys) => {
               if (keys === 'all') return;
+
               for (const key of keys) {
-                if (typeof key === 'string') {
-                  setPosCategory(key);
-                  break;
-                }
+                setPosCategory(String(key));
+                break;
               }
             }}
           >

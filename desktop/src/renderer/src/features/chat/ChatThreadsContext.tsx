@@ -21,27 +21,35 @@ const logger = createRendererLogger('chat-threads');
 
 function loadInitialThreads(): readonly ChatThread[] {
   let raw: string | null;
+
   try {
     raw = window.localStorage.getItem(STORAGE_KEY);
   } catch (err: unknown) {
     logger.warn('Failed to read chat threads from localStorage', describeError(err));
+
     return [];
   }
+
   if (raw === null || raw.trim() === '') return [];
   const parsed = parseStoredChatThreads(raw);
+
   if (!parsed.ok) {
     logger.warn('Stored chat threads failed validation; starting fresh', {
       code: parsed.error.code,
       reason: parsed.error.message,
     });
+
     return [];
   }
+
   return parsed.data;
 }
 
 function summarizeTitle(text: string): string {
   const cleaned = text.trim().replace(/\s+/g, ' ');
+
   if (cleaned.length <= 36) return cleaned || 'New chat';
+
   return `${cleaned.slice(0, 35).trimEnd()}…`;
 }
 
@@ -62,6 +70,11 @@ export interface ChatMessagePatch {
   readonly reasoning?: string;
 }
 
+export interface AppendMessageResult {
+  readonly threadId: string;
+  readonly messageId: string;
+}
+
 export interface ChatThreadsContextValue {
   readonly threads: readonly ChatThread[];
   readonly activeThreadId: string | null;
@@ -69,7 +82,7 @@ export interface ChatThreadsContextValue {
   readonly startNewChat: () => void;
   readonly selectThread: (threadId: string) => void;
   readonly ensureThread: (seedTitle?: string) => string;
-  readonly appendMessage: (input: AppendMessageInput) => { threadId: string; messageId: string };
+  readonly appendMessage: (input: AppendMessageInput) => AppendMessageResult;
   readonly updateMessage: (
     threadId: string,
     messageId: string,
@@ -82,8 +95,10 @@ const ChatThreadsContext = createContext<ChatThreadsContextValue | null>(null);
 
 export function ChatThreadsProvider({ children }: { readonly children: ReactNode }) {
   const [threads, setThreads] = useState<readonly ChatThread[]>(loadInitialThreads);
+
   const [activeThreadId, setActiveThreadId] = useState<string | null>(() => {
     const initial = loadInitialThreads();
+
     return initial[0]?.id ?? null;
   });
 
@@ -116,8 +131,10 @@ export function ChatThreadsProvider({ children }: { readonly children: ReactNode
       if (activeThreadId !== null && threads.some((thread) => thread.id === activeThreadId)) {
         return activeThreadId;
       }
+
       const now = new Date().toISOString();
       const id = crypto.randomUUID();
+
       const created: ChatThread = {
         id,
         title: seedTitle !== undefined && seedTitle.trim() !== '' ? summarizeTitle(seedTitle) : 'New chat',
@@ -125,15 +142,17 @@ export function ChatThreadsProvider({ children }: { readonly children: ReactNode
         updatedAt: now,
         messages: [],
       };
+
       setThreads((current) => [created, ...current]);
       setActiveThreadId(id);
+
       return id;
     },
     [activeThreadId, threads],
   );
 
   const appendMessage = useCallback(
-    (input: AppendMessageInput): { threadId: string; messageId: string } => {
+    (input: AppendMessageInput): AppendMessageResult => {
       const now = new Date().toISOString();
       const messageId = crypto.randomUUID();
       const targetId = input.threadId ?? activeThreadId ?? crypto.randomUUID();
@@ -143,20 +162,27 @@ export function ChatThreadsProvider({ children }: { readonly children: ReactNode
         role: input.role,
         content: input.content,
         createdAt: now,
-        ...(input.source !== undefined ? { source: input.source } : {}),
-        ...(input.toolBadges !== undefined && input.toolBadges.length > 0
-          ? { toolBadges: [...input.toolBadges] }
-          : {}),
-        ...(input.toolSteps !== undefined && input.toolSteps.length > 0
-          ? { toolSteps: [...input.toolSteps] }
-          : {}),
-        ...(input.reasoning !== undefined && input.reasoning !== ''
-          ? { reasoning: input.reasoning }
-          : {}),
       };
+
+      if (input.source !== undefined) {
+        message.source = input.source;
+      }
+
+      if (input.toolBadges !== undefined && input.toolBadges.length > 0) {
+        message.toolBadges = [...input.toolBadges];
+      }
+
+      if (input.toolSteps !== undefined && input.toolSteps.length > 0) {
+        message.toolSteps = [...input.toolSteps];
+      }
+
+      if (input.reasoning !== undefined && input.reasoning !== '') {
+        message.reasoning = input.reasoning;
+      }
 
       setThreads((current) => {
         const existing = current.find((thread) => thread.id === targetId);
+
         if (existing === undefined) {
           const created: ChatThread = {
             id: targetId,
@@ -165,18 +191,22 @@ export function ChatThreadsProvider({ children }: { readonly children: ReactNode
             updatedAt: now,
             messages: [message],
           };
+
           return [created, ...current];
         }
+
         const shouldRetitle =
           (existing.title === 'New chat' || existing.messages.length === 0) &&
           input.role === 'user' &&
           input.content.trim() !== '';
+
         const updated: ChatThread = {
           ...existing,
           title: shouldRetitle ? summarizeTitle(input.content) : existing.title,
           updatedAt: now,
           messages: [...existing.messages, message],
         };
+
         return [updated, ...current.filter((thread) => thread.id !== targetId)];
       });
 
@@ -195,18 +225,23 @@ export function ChatThreadsProvider({ children }: { readonly children: ReactNode
       setThreads((current) =>
         current.map((thread) => {
           if (thread.id !== threadId) return thread;
+
           return {
             ...thread,
             updatedAt: now,
             messages: thread.messages.map((msg) => {
               if (msg.id !== messageId) return msg;
-              return {
-                ...msg,
-                ...(patch.content !== undefined ? { content: patch.content } : {}),
-                ...(patch.toolBadges !== undefined ? { toolBadges: [...patch.toolBadges] } : {}),
-                ...(patch.toolSteps !== undefined ? { toolSteps: [...patch.toolSteps] } : {}),
-                ...(patch.reasoning !== undefined ? { reasoning: patch.reasoning } : {}),
-              };
+              const updatedMsg: ChatMessage = { ...msg };
+
+              if (patch.content !== undefined) updatedMsg.content = patch.content;
+
+              if (patch.toolBadges !== undefined) updatedMsg.toolBadges = [...patch.toolBadges];
+
+              if (patch.toolSteps !== undefined) updatedMsg.toolSteps = [...patch.toolSteps];
+
+              if (patch.reasoning !== undefined) updatedMsg.reasoning = patch.reasoning;
+
+              return updatedMsg;
             }),
           };
         }),
@@ -250,8 +285,10 @@ export function ChatThreadsProvider({ children }: { readonly children: ReactNode
 
 export function useChatThreads(): ChatThreadsContextValue {
   const context = useContext(ChatThreadsContext);
+
   if (context === null) {
     throw new Error('useChatThreads must be used inside a ChatThreadsProvider');
   }
+
   return context;
 }

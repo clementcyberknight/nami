@@ -1,4 +1,12 @@
 import type { ChatToolBadge } from '@pos/shared/chat';
+import {
+  booleanSchema,
+  finiteNumberSchema,
+  jsonObjectSchema,
+  stringSchema,
+  type JsonObject,
+  type LogContext,
+} from '@pos/shared/json';
 import type { MemoryBriefing } from '@pos/shared/memory';
 import { parseMajorToMinor } from '@pos/shared/money';
 import { fail, ok, type Result } from '@pos/shared/result';
@@ -69,12 +77,12 @@ export interface AgentAppController {
 export interface AgentToolExecutionResult {
   readonly ok: boolean;
   readonly message: string;
-  readonly payload: Readonly<Record<string, unknown>>;
+  readonly payload: LogContext;
   readonly badge?: ChatToolBadge | undefined;
   readonly candidates?: readonly ProductCandidate[] | undefined;
 }
 
-export type ToolArgs = Readonly<Record<string, unknown>>;
+export type ToolArgs = JsonObject;
 
 export type AgentToolHandler = (
   ctx: AgentAppController,
@@ -82,45 +90,59 @@ export type AgentToolHandler = (
   now: Date,
 ) => AgentToolExecutionResult;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function parseJsonObject(raw: string): Result<Record<string, unknown>> {
+export function parseJsonObject(raw: string): Result<JsonObject> {
   if (!raw.trim()) return ok({});
   let parsed: unknown;
+
   try {
     parsed = JSON.parse(raw);
-  } catch (err: unknown) {
-    const reason = err instanceof Error ? err.message : String(err);
+  } catch (cause: unknown) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+
     return fail('INVALID_INPUT', `Malformed tool arguments JSON: ${reason}`);
   }
-  if (!isRecord(parsed)) {
+
+  const validated = jsonObjectSchema.safeParse(parsed);
+
+  if (!validated.success) {
     return fail('INVALID_INPUT', 'Tool arguments must be a JSON object');
   }
-  return ok(parsed);
+
+  return ok(validated.data);
 }
 
 export function readString(args: ToolArgs, key: string): string | undefined {
-  const value = args[key];
-  return typeof value === 'string' ? value.trim() : undefined;
+  const parsed = stringSchema.safeParse(args[key]);
+
+  return parsed.success ? parsed.data.trim() : undefined;
 }
 
 export function readNumber(args: ToolArgs, key: string): number | undefined {
   const value = args[key];
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim() !== '') {
-    const num = Number(value);
+  const parsedNum = finiteNumberSchema.safeParse(value);
+
+  if (parsedNum.success) return parsedNum.data;
+  const parsedStr = stringSchema.safeParse(value);
+
+  if (parsedStr.success && parsedStr.data.trim() !== '') {
+    const num = Number(parsedStr.data);
+
     return Number.isFinite(num) ? num : undefined;
   }
+
   return undefined;
 }
 
 export function readBoolean(args: ToolArgs, key: string): boolean | undefined {
   const value = args[key];
-  if (typeof value === 'boolean') return value;
+  const parsedBool = booleanSchema.safeParse(value);
+
+  if (parsedBool.success) return parsedBool.data;
+
   if (value === 'true') return true;
+
   if (value === 'false') return false;
+
   return undefined;
 }
 
@@ -144,5 +166,6 @@ export function dollarsToMinor(amountDollars: number | undefined): number {
   if (amountDollars === undefined || !Number.isFinite(amountDollars) || amountDollars < 0) {
     return 0;
   }
+
   return parseMajorToMinor(amountDollars.toFixed(2)) ?? Math.round(amountDollars * 100);
 }

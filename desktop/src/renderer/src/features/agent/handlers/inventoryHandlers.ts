@@ -13,22 +13,33 @@ import {
 const DAY_MS = 86_400_000;
 const EXPIRY_WINDOW_DAYS = 7;
 
+interface MutableRestockInput {
+  itemId: string;
+  quantity: number;
+  expiresOn?: string | null;
+  note?: string;
+}
+
 export const handleInventoryGetSummary: AgentToolHandler = (ctx, args, now) => {
   const query = readString(args, 'query') ?? '';
   const alertFilter = readString(args, 'alert_filter') ?? 'all';
+
   if (readBoolean(args, 'navigate') === true) {
     ctx.navigation.setActivePage('inventory');
   }
+
   if (query) {
     ctx.navigation.setInventorySearchQuery(query);
   }
 
   const items = ctx.inventory.items;
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+
   const isExpiring = (expiresOn: string | null): boolean => {
     if (expiresOn === null) return false;
     const [y, m, d] = expiresOn.split('-').map(Number);
     const days = Math.round((new Date(y ?? 0, (m ?? 1) - 1, d ?? 1).getTime() - startToday) / DAY_MS);
+
     return days <= EXPIRY_WINDOW_DAYS;
   };
 
@@ -37,9 +48,13 @@ export const handleInventoryGetSummary: AgentToolHandler = (ctx, args, now) => {
   const expiringItems = items.filter((item) => isExpiring(item.expiresOn));
 
   let subset = items;
+
   if (query) subset = matchInventoryProducts(items, query).matches;
+
   if (alertFilter === 'low') subset = subset.filter((item) => stockStatus(item) === 'low');
+
   if (alertFilter === 'out') subset = subset.filter((item) => stockStatus(item) === 'out');
+
   if (alertFilter === 'expiring') subset = subset.filter((item) => isExpiring(item.expiresOn));
 
   const preview = subset
@@ -93,6 +108,7 @@ export const handleInventoryAddProduct: AgentToolHandler = (ctx, args) => {
   const priceCents = dollarsToMinor(priceDollars);
   const quantity = Math.trunc(quantityRaw);
   const reorderLevel = reorderRaw !== undefined && reorderRaw >= 0 ? Math.trunc(reorderRaw) : 10;
+
   const expiresOn =
     expiresRaw !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(expiresRaw) ? expiresRaw : null;
 
@@ -131,6 +147,7 @@ export const handleInventoryRestockProduct: AgentToolHandler = (ctx, args) => {
 
   const found = matchInventoryProducts(ctx.inventory.items, query);
   const target = found.exact ?? found.matches[0];
+
   if (target === undefined) {
     return {
       ok: false,
@@ -142,15 +159,19 @@ export const handleInventoryRestockProduct: AgentToolHandler = (ctx, args) => {
   const quantity = Math.trunc(quantityRaw);
   const previousQuantity = target.quantity;
   const resultingQuantity = previousQuantity + quantity;
+
   const expiresOn =
     expiresRaw !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(expiresRaw) ? expiresRaw : undefined;
 
-  ctx.inventory.restockItem({
+  const restockInput: MutableRestockInput = {
     itemId: target.id,
     quantity,
-    ...(expiresOn !== undefined ? { expiresOn } : {}),
-    ...(note !== undefined && note !== '' ? { note } : {}),
-  });
+  };
+
+  if (expiresOn !== undefined) restockInput.expiresOn = expiresOn;
+
+  if (note !== undefined && note !== '') restockInput.note = note;
+  ctx.inventory.restockItem(restockInput);
 
   return {
     ok: true,
@@ -170,6 +191,7 @@ export const handleInventoryRestockProduct: AgentToolHandler = (ctx, args) => {
 export const handleInventoryGetProductHistory: AgentToolHandler = (ctx, args) => {
   const query = readString(args, 'query') ?? '';
   const openModal = readBoolean(args, 'open_modal') ?? false;
+
   if (!query) {
     return {
       ok: false,
@@ -180,6 +202,7 @@ export const handleInventoryGetProductHistory: AgentToolHandler = (ctx, args) =>
 
   const found = matchInventoryProducts(ctx.inventory.items, query);
   const target = found.exact ?? found.matches[0];
+
   if (target === undefined) {
     return {
       ok: false,
@@ -194,6 +217,7 @@ export const handleInventoryGetProductHistory: AgentToolHandler = (ctx, args) =>
   }
 
   const entries = ctx.inventory.getItemHistory(target.id);
+
   const activeRestockTotal = entries.reduce(
     (sum, entry) =>
       entry.kind === 'restock' && entry.resettable
@@ -227,6 +251,7 @@ export const handleInventoryGetProductHistory: AgentToolHandler = (ctx, args) =>
 
 export const handleInventoryResetRestock: AgentToolHandler = (ctx, args) => {
   const query = readString(args, 'query') ?? '';
+
   if (!query) {
     return {
       ok: false,
@@ -237,6 +262,7 @@ export const handleInventoryResetRestock: AgentToolHandler = (ctx, args) => {
 
   const found = matchInventoryProducts(ctx.inventory.items, query);
   const target = found.exact ?? found.matches[0];
+
   if (target === undefined) {
     return {
       ok: false,
@@ -246,6 +272,7 @@ export const handleInventoryResetRestock: AgentToolHandler = (ctx, args) => {
   }
 
   const result = ctx.inventory.resetRestock(target.id);
+
   if (!result.ok) {
     return {
       ok: false,
@@ -271,6 +298,7 @@ export const handleInventoryResetRestock: AgentToolHandler = (ctx, args) => {
 export const handleInventoryDeleteProduct: AgentToolHandler = (ctx, args) => {
   const query = readString(args, 'query') ?? '';
   const confirmed = readBoolean(args, 'confirmed') === true;
+
   if (!query) {
     return {
       ok: false,
@@ -281,6 +309,7 @@ export const handleInventoryDeleteProduct: AgentToolHandler = (ctx, args) => {
 
   const found = matchInventoryProducts(ctx.inventory.items, query);
   const target = found.exact ?? found.matches[0];
+
   if (target === undefined) {
     return {
       ok: false,
@@ -305,6 +334,7 @@ export const handleInventoryDeleteProduct: AgentToolHandler = (ctx, args) => {
 
   ctx.posCart.removeLine(target.id);
   ctx.inventory.deleteItem(target.id);
+
   return {
     ok: true,
     message: `Deleted "${target.name}" from Inventory and removed it from the POS catalog.`,

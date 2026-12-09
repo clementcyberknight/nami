@@ -1,5 +1,7 @@
 export type SinglePaymentMethod = 'cash' | 'transfer' | 'card' | 'store_credit';
+
 export type PaymentMethod = SinglePaymentMethod | 'split';
+
 export type SaleStatus = 'paid' | 'refunded';
 
 /** Per-channel integer cent amounts when `payment === 'split'`. */

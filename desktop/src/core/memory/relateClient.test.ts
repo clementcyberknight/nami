@@ -30,6 +30,7 @@ describe('RelateMemoryClient (official relatedb.ai agent-memory, bi-temporal, ve
           slot: 'supplier/primary-protein',
           asOfIso: '2026-12-08T12:00:00.000Z',
         });
+
         expect(bitemporalAudit.summary).toContain('trueOn="Primary chicken & smash-burger beef supplier is Hudson Valley Farms');
         expect(bitemporalAudit.summary).toContain('believedOn="Primary protein supplier is Creekstone Distributors');
         expect(bitemporalAudit.matchedFacts.length).toBe(2);
@@ -43,6 +44,7 @@ describe('RelateMemoryClient (official relatedb.ai agent-memory, bi-temporal, ve
           episodeKind: 'voice_turn',
           evidenceText: 'Owner said over voice: switch protein to Ridgecrest Farms Mon & Thu 7 AM',
         });
+
         expect(supersededRes.matchedFacts[0]?.supersededText).toContain('Hudson Valley Farms');
         expect(client.findViolatingFactSlots()).toEqual([]);
 
@@ -81,16 +83,19 @@ describe('RelateMemoryClient (official relatedb.ai agent-memory, bi-temporal, ve
 
         // Reopen the exact same .rl file to verify durability across restarts
         const reopened = new RelateMemoryClient(rlFile);
+
         const searchRes = await reopened.executeCommand({
           kind: 'search_memory',
           query: 'gluten',
         });
+
         expect(searchRes.matchedGuests.some((g) => g.name === 'Amara Okafor')).toBe(true);
 
         const proteinSearch = await reopened.executeCommand({
           kind: 'search_memory',
           query: 'poultry beef delivery vendor',
         });
+
         expect(
           proteinSearch.matchedFacts.some((f) => f.text.includes('Ridgecrest Farms')),
         ).toBe(true);

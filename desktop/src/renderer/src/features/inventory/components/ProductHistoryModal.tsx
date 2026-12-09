@@ -114,6 +114,7 @@ export function ProductHistoryModal({
                     {entries.map((entry) => {
                       const meta = KIND_META[entry.kind];
                       const deltaPrefix = entry.quantityDelta > 0 ? '+' : '';
+
                       return (
                         <li
                           key={entry.id}

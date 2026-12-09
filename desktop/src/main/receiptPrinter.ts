@@ -33,15 +33,18 @@ export async function printThermalReceiptWindow(
             reason: failureReason,
           });
         }
+
         resolve(success);
       });
     });
+
     return printed;
   } catch (err: unknown) {
     logger.error('Failed to print thermal receipt', {
       orderNumber: receipt.orderNumber,
       ...describeError(err),
     });
+
     return false;
   } finally {
     if (!win.isDestroyed()) {

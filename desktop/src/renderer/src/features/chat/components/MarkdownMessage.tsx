@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 function renderInline(text: string): ReactNode[] {
   const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+
   return tokens.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
@@ -10,6 +11,7 @@ function renderInline(text: string): ReactNode[] {
         </strong>
       );
     }
+
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return (
         <code
@@ -20,12 +22,14 @@ function renderInline(text: string): ReactNode[] {
         </code>
       );
     }
+
     return part;
   });
 }
 
 function parseTableCells(line: string): string[] {
   const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+
   return trimmed.split('|').map((cell) => cell.trim());
 }
 
@@ -53,16 +57,20 @@ export function MarkdownMessage({ content }: MarkdownMessageProps) {
 
     // Markdown Table
     const nextLine = lines[i + 1];
+
     if (trimmed.includes('|') && nextLine !== undefined && isTableSeparator(nextLine)) {
       const headers = parseTableCells(trimmed);
       const rows: string[][] = [];
       i += 2;
+
       while (i < lines.length) {
         const rowLine = (lines[i] ?? '').trim();
+
         if (!rowLine.includes('|')) break;
         rows.push(parseTableCells(rowLine));
         i += 1;
       }
+
       blocks.push(
         <div
           key={`tbl-${String(i)}`}
@@ -111,6 +119,7 @@ export function MarkdownMessage({ content }: MarkdownMessageProps) {
       i += 1;
       continue;
     }
+
     if (trimmed.startsWith('## ')) {
       blocks.push(
         <h2 key={`h2-${String(i)}`} className="pt-1 text-title-3-semibold text-text-primary">
@@ -124,12 +133,15 @@ export function MarkdownMessage({ content }: MarkdownMessageProps) {
     // Unordered list
     if (/^[-*•]\s+/.test(trimmed)) {
       const items: string[] = [];
+
       while (i < lines.length) {
         const candidate = (lines[i] ?? '').trim();
+
         if (!/^[-*•]\s+/.test(candidate)) break;
         items.push(candidate.replace(/^[-*•]\s+/, ''));
         i += 1;
       }
+
       blocks.push(
         <ul key={`ul-${String(i)}`} className="flex list-disc flex-col gap-1 ps-5">
           {items.map((item, idx) => (
@@ -145,12 +157,15 @@ export function MarkdownMessage({ content }: MarkdownMessageProps) {
     // Ordered list
     if (/^\d+\.\s+/.test(trimmed)) {
       const items: string[] = [];
+
       while (i < lines.length) {
         const candidate = (lines[i] ?? '').trim();
+
         if (!/^\d+\.\s+/.test(candidate)) break;
         items.push(candidate.replace(/^\d+\.\s+/, ''));
         i += 1;
       }
+
       blocks.push(
         <ol key={`ol-${String(i)}`} className="flex list-decimal flex-col gap-1 ps-5">
           {items.map((item, idx) => (

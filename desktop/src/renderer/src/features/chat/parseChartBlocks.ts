@@ -23,10 +23,13 @@ export function parseAssistantChartBlocks(rawContent: string): ParsedAssistantCo
     COMPLETE_CHART_BLOCK_RE,
     (_fullMatch: string, jsonBody: string): string => {
       const trimmed = jsonBody.trim();
+
       if (trimmed === '') return '';
+
       try {
         const parsedJson: unknown = JSON.parse(trimmed);
         const validated = agentChartPayloadSchema.safeParse(parsedJson);
+
         if (validated.success) {
           charts.push(validated.data);
         } else {
@@ -37,6 +40,7 @@ export function parseAssistantChartBlocks(rawContent: string): ParsedAssistantCo
       } catch (err: unknown) {
         logger.warn('Failed to parse JSON inside ```chart fence', describeError(err));
       }
+
       return '';
     },
   );

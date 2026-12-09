@@ -8,12 +8,14 @@ export const errorCodeSchema = z.enum([
   'TIMEOUT',
   'INTERNAL',
 ]);
+
 export type ErrorCode = z.infer<typeof errorCodeSchema>;
 
 export const appErrorSchema = z.object({
   code: errorCodeSchema,
   message: z.string(),
 });
+
 export type AppError = z.infer<typeof appErrorSchema>;
 
 export type Result<T> =

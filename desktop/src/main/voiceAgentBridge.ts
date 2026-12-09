@@ -20,9 +20,17 @@ import {
 import {
   ZOOM_VOICE_SUBPROTOCOL,
   ZOOM_VOICE_WS_URL,
+  buildAudioAppendFrame,
   buildContextZoomSessionUpdate,
+  buildItemTruncateFrame,
+  buildResponseCancelFrame,
+  buildResponseCreateFrame,
+  buildTextTurnItemFrame,
+  buildToolOutputItemFrame,
   buildZoomAuthHeaders,
+  decodeWebSocketMessage,
   parseZoomServerFrame,
+  type ZoomClientFrame,
 } from './zoomVoiceProtocol';
 
 interface ManagedSocketSession {
@@ -49,6 +57,51 @@ function broadcastVoiceEvent(event: VoiceBridgeServerEvent): void {
   }
 }
 
+function attachSocketListeners(
+  socket: WebSocket,
+  state: LiveZoomSession,
+  sessions: Map<string, ManagedSocketSession>,
+  logger: Logger,
+): void {
+  socket.on('message', (data) => {
+    const text = decodeWebSocketMessage(data);
+    const frameResult = parseZoomServerFrame(text);
+
+    if (!frameResult.ok) {
+      logger.warn('Ignored invalid Zoom WebSocket frame', {
+        sessionId: state.sessionId,
+        byteLength: text.length,
+        reason: frameResult.error.message,
+      });
+
+      return;
+    }
+
+    routeZoomServerFrame(state, frameResult.data, broadcastVoiceEvent, logger);
+  });
+
+  socket.on('error', (err: Error) => {
+    logger.error('Zoom Voice WebSocket error', { sessionId: state.sessionId, ...describeError(err) });
+    broadcastVoiceEvent({
+      kind: 'error',
+      sessionId: state.sessionId,
+      errorType: 'connection_error',
+      message: err.message || 'Could not connect to Zoom Voice Agent.',
+      fatal: !state.ready,
+    });
+  });
+
+  socket.on('close', (code: number, reasonBuf: Buffer) => {
+    sessions.delete(state.sessionId);
+    broadcastVoiceEvent({
+      kind: 'closed',
+      sessionId: state.sessionId,
+      code,
+      reason: reasonBuf.toString('utf8'),
+    });
+  });
+}
+
 export function createVoiceAgentBridge(
   settingsStore: VoiceSettingsStore,
   logger: Logger,
@@ -57,16 +110,20 @@ export function createVoiceAgentBridge(
 
   const stopSession = (sessionId: string): boolean => {
     const existing = sessions.get(sessionId);
+
     if (existing === undefined) return false;
     sessions.delete(sessionId);
+
     try {
       existing.socket.close(1000, 'Client closed session');
+
       return true;
-    } catch (err: unknown) {
+    } catch (cause: unknown) {
       logger.warn('Failed to close Zoom WebSocket session cleanly', {
         sessionId,
-        ...describeError(err),
+        ...describeError(cause),
       });
+
       return false;
     }
   };
@@ -76,6 +133,7 @@ export function createVoiceAgentBridge(
       stopSession(input.sessionId);
       const creds = await settingsStore.resolveCredentials();
       const apiKey = creds.apiKey?.trim() ?? '';
+
       if (apiKey === '') {
         broadcastVoiceEvent({
           kind: 'error',
@@ -84,6 +142,7 @@ export function createVoiceAgentBridge(
           message: 'ZOOM_API_KEY is not configured. Add it in Maya Settings or .env.',
           fatal: true,
         });
+
         return false;
       }
 
@@ -92,9 +151,10 @@ export function createVoiceAgentBridge(
         handshakeTimeout: 15_000,
       });
 
-      const sendJson = (payload: Record<string, unknown>): boolean => {
+      const sendJson = (frame: ZoomClientFrame): boolean => {
         if (socket.readyState !== WebSocket.OPEN) return false;
-        socket.send(JSON.stringify(payload));
+        socket.send(JSON.stringify(frame));
+
         return true;
       };
 
@@ -113,42 +173,9 @@ export function createVoiceAgentBridge(
         awaitingToolFollowUp: false,
         queuedResponseCreate: false,
       };
+
       sessions.set(input.sessionId, { state, socket });
-
-      socket.on('message', (data) => {
-        const text = typeof data === 'string' ? data : Buffer.isBuffer(data) ? data.toString('utf8') : '';
-        const frameResult = parseZoomServerFrame(text);
-        if (!frameResult.ok) {
-          logger.warn('Ignored invalid Zoom WebSocket frame', {
-            sessionId: input.sessionId,
-            byteLength: text.length,
-            reason: frameResult.error.message,
-          });
-          return;
-        }
-        routeZoomServerFrame(state, frameResult.data, broadcastVoiceEvent, logger);
-      });
-
-      socket.on('error', (err: Error) => {
-        logger.error('Zoom Voice WebSocket error', { sessionId: input.sessionId, ...describeError(err) });
-        broadcastVoiceEvent({
-          kind: 'error',
-          sessionId: input.sessionId,
-          errorType: 'connection_error',
-          message: err.message || 'Could not connect to Zoom Voice Agent.',
-          fatal: !state.ready,
-        });
-      });
-
-      socket.on('close', (code: number, reasonBuf: Buffer) => {
-        sessions.delete(input.sessionId);
-        broadcastVoiceEvent({
-          kind: 'closed',
-          sessionId: input.sessionId,
-          code,
-          reason: reasonBuf.toString('utf8'),
-        });
-      });
+      attachSocketListeners(socket, state, sessions, logger);
 
       return true;
     },
@@ -157,75 +184,68 @@ export function createVoiceAgentBridge(
 
     appendAudio(input: VoiceSessionAppendAudioInput): boolean {
       const entry = sessions.get(input.sessionId);
+
       if (!entry?.state.ready) return false;
-      return entry.state.sendJson({
-        type: 'input_audio_buffer.append',
-        audio: input.audioBase64,
-      });
+
+      return entry.state.sendJson(buildAudioAppendFrame(input.audioBase64));
     },
 
     sendTextTurn(input: VoiceSessionSendTextInput): boolean {
       const entry = sessions.get(input.sessionId);
+
       if (!entry?.state.ready) return false;
-      const sent = entry.state.sendJson({
-        type: 'conversation.item.create',
-        item: {
-          type: 'message',
-          role: 'user',
-          content: [{ type: 'input_text', text: input.text }],
-        },
-      });
+      const sent = entry.state.sendJson(buildTextTurnItemFrame(input.text));
+
       if (!sent) return false;
+
       if (entry.state.responseActive || entry.state.pendingCallIds.size > 0) {
         entry.state.queuedResponseCreate = true;
       } else {
-        entry.state.sendJson({ type: 'response.create' });
+        entry.state.sendJson(buildResponseCreateFrame());
       }
+
       return true;
     },
 
     submitToolOutput(input: VoiceSessionSubmitToolOutputInput): boolean {
       const entry = sessions.get(input.sessionId);
+
       if (entry === undefined) return false;
       entry.state.pendingCallIds.delete(input.callId);
-      const sent = entry.state.sendJson({
-        type: 'conversation.item.create',
-        item: {
-          type: 'function_call_output',
-          call_id: input.callId,
-          output: input.output,
-        },
-      });
+      const sent = entry.state.sendJson(buildToolOutputItemFrame(input.callId, input.output));
       flushQueuedResponseCreate(entry.state);
+
       return sent;
     },
 
     interrupt(input: VoiceSessionInterruptInput): boolean {
       const entry = sessions.get(input.sessionId);
+
       if (entry === undefined) return false;
       const { state } = entry;
+
       if (state.responseActive && state.activeResponseId !== '') {
-        state.sendJson({ type: 'response.cancel', response_id: state.activeResponseId });
+        state.sendJson(buildResponseCancelFrame(state.activeResponseId));
       }
+
       if (state.activeAudioItemId !== '' && input.audioEndMs > 0) {
-        state.sendJson({
-          type: 'conversation.item.truncate',
-          item_id: state.activeAudioItemId,
-          content_index: 0,
-          audio_end_ms: input.audioEndMs,
-        });
+        state.sendJson(buildItemTruncateFrame(state.activeAudioItemId, input.audioEndMs));
       }
+
       return true;
     },
 
     updateContext(input: VoiceSessionUpdateContextInput): boolean {
       const entry = sessions.get(input.sessionId);
+
       if (entry === undefined) return false;
       const { state } = entry;
       state.instructions = input.instructions;
       state.vocabularyPhrases = input.vocabularyPhrases;
       state.tools = input.tools;
+
       if (!state.ready) return true;
+
       return state.sendJson(
         buildContextZoomSessionUpdate({
           creds: state.creds,
@@ -237,7 +257,7 @@ export function createVoiceAgentBridge(
     },
 
     closeAll(): void {
-      for (const id of [...sessions.keys()]) {
+      for (const id of Array.from(sessions.keys())) {
         stopSession(id);
       }
     },

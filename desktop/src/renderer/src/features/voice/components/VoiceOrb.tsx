@@ -46,6 +46,7 @@ export function VoiceOrb({ pose, size = 72, gaze = true }: VoiceOrbProps) {
   useEffect(() => {
     const root = rootRef.current;
     const eyes = gazeRef.current;
+
     if (!gaze || reducedMotion || root === null || eyes === null) return;
 
     const travel = size * GAZE_TRAVEL;
@@ -76,6 +77,7 @@ export function VoiceOrb({ pose, size = 72, gaze = true }: VoiceOrbProps) {
       const dx = event.clientX - (rect.left + rect.width / 2);
       const dy = event.clientY - (rect.top + rect.height / 2);
       const distance = Math.hypot(dx, dy);
+
       if (distance === 0) return;
       const strength = Math.min(distance / GAZE_REACH_PX, 1);
       target.x = (dx / distance) * strength;
@@ -96,6 +98,7 @@ export function VoiceOrb({ pose, size = 72, gaze = true }: VoiceOrbProps) {
     window.addEventListener('pointermove', lookAt, { passive: true });
     document.documentElement.addEventListener('pointerleave', reset);
     document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', lookAt);
@@ -108,10 +111,12 @@ export function VoiceOrb({ pose, size = 72, gaze = true }: VoiceOrbProps) {
   // Synthetic speech waveform on the mouth, only while speaking.
   useEffect(() => {
     const mouth = mouthRef.current;
+
     if (pose !== 'speaking' || mouth === null) return;
 
     if (reducedMotion) {
       mouth.style.transform = 'scaleY(0.6)';
+
       return () => {
         mouth.style.transform = `scaleY(${MOUTH_REST.toFixed(2)})`;
       };
@@ -119,13 +124,16 @@ export function VoiceOrb({ pose, size = 72, gaze = true }: VoiceOrbProps) {
 
     const start = performance.now();
     let frame = 0;
+
     const tick = (now: number): void => {
       const t = (now - start) / 1000;
       const amplitude = Math.abs(Math.sin(t * 9)) * 0.6 + Math.abs(Math.sin(t * 5.3 + 1.2)) * 0.4;
       mouth.style.transform = `scaleY(${(MOUTH_REST + amplitude * (1 - MOUTH_REST)).toFixed(3)})`;
       frame = requestAnimationFrame(tick);
     };
+
     frame = requestAnimationFrame(tick);
+
     return () => {
       cancelAnimationFrame(frame);
       mouth.style.transform = `scaleY(${MOUTH_REST.toFixed(2)})`;

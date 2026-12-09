@@ -31,6 +31,7 @@ export function useRelateMemory(): UseRelateMemoryResult {
   const executeMemoryCommand = useCallback(
     async (command: MemoryCommand): Promise<Result<MemoryCommandResult>> => {
       const res = await relateMemoryDesktopClient.execute(command);
+
       if (res.ok) {
         setMemoryBriefing(res.data.briefing);
       } else {
@@ -40,6 +41,7 @@ export function useRelateMemory(): UseRelateMemoryResult {
           reason: res.error.message,
         });
       }
+
       return res;
     },
     [],
@@ -48,6 +50,7 @@ export function useRelateMemory(): UseRelateMemoryResult {
   const refreshMemoryBriefing = useCallback(async (): Promise<void> => {
     try {
       const res = await relateMemoryDesktopClient.execute({ kind: 'get_briefing' });
+
       if (res.ok) {
         setMemoryBriefing(res.data.briefing);
       }
@@ -64,6 +67,7 @@ export function useRelateMemory(): UseRelateMemoryResult {
       .execute({ kind: 'get_briefing' })
       .then((res) => {
         if (!active) return;
+
         if (res.ok) {
           setMemoryBriefing(res.data.briefing);
         } else {
@@ -72,12 +76,15 @@ export function useRelateMemory(): UseRelateMemoryResult {
             reason: res.error.message,
           });
         }
+
         setIsMemoryLoading(false);
       })
-      .catch((err: unknown) => {
-        logger.error('Failed to load initial Relate memory briefing', describeError(err));
+      .catch((cause: unknown) => {
+        logger.error('Failed to load initial Relate memory briefing', describeError(cause));
+
         if (active) setIsMemoryLoading(false);
       });
+
     return () => {
       active = false;
     };

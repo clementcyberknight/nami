@@ -38,11 +38,12 @@ export function createIpcHandlers(deps: HandlerDependencies): IpcHandlerMap {
           revenueRange: saved.revenueBand,
           teamSize: saved.teamSizeBand,
         })
-        .catch((err: unknown) => {
+        .catch((cause: unknown) => {
           deps.printLogger.warn('Failed to sync saved onboarding profile into Relate graph', {
-            reason: err instanceof Error ? err.message : String(err),
+            reason: cause instanceof Error ? cause.message : String(cause),
           });
         });
+
       return saved;
     },
     'onboarding:resetProfile': () => deps.onboardingStore.reset(),
@@ -66,7 +67,9 @@ export function createIpcHandlers(deps: HandlerDependencies): IpcHandlerMap {
 
 export function focusExistingWindow(): void {
   const [window] = BrowserWindow.getAllWindows();
+
   if (window === undefined) return;
+
   if (window.isMinimized()) window.restore();
   window.focus();
 }

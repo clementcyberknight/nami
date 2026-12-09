@@ -1,10 +1,10 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { rm } from 'node:fs/promises';
 import {
   onboardingProfileSchema,
   type OnboardingProfile,
   type SaveOnboardingInput,
 } from '@pos/shared/onboarding';
+import { readValidatedJsonFile, writeJsonFileAtomic } from './jsonFileStore';
 import { describeError, type Logger } from './logger';
 
 export interface OnboardingStore {
@@ -20,22 +20,7 @@ export interface OnboardingStore {
 export function createOnboardingStore(filePath: string, logger: Logger): OnboardingStore {
   return {
     async load(): Promise<OnboardingProfile | null> {
-      try {
-        const raw = await readFile(filePath, 'utf8');
-        const parsedJson: unknown = JSON.parse(raw);
-        const result = onboardingProfileSchema.safeParse(parsedJson);
-        if (!result.success) {
-          logger.warn('Stored onboarding profile failed validation; ignoring');
-          return null;
-        }
-        return result.data;
-      } catch (err: unknown) {
-        if (isNotFoundError(err)) {
-          return null;
-        }
-        logger.error('Failed to read onboarding profile', describeError(err));
-        return null;
-      }
+      return readValidatedJsonFile(filePath, onboardingProfileSchema, logger, 'onboarding profile');
     },
 
     async save(input: SaveOnboardingInput): Promise<OnboardingProfile> {
@@ -43,25 +28,22 @@ export function createOnboardingStore(filePath: string, logger: Logger): Onboard
         ...input,
         completedAt: new Date().toISOString(),
       };
-      await mkdir(dirname(filePath), { recursive: true });
-      const tempPath = `${filePath}.tmp`;
-      await writeFile(tempPath, JSON.stringify(profile, null, 2), 'utf8');
-      await rename(tempPath, filePath);
+
+      await writeJsonFileAtomic(filePath, onboardingProfileSchema, profile);
+
       return profile;
     },
 
     async reset(): Promise<boolean> {
       try {
         await rm(filePath, { force: true });
+
         return true;
-      } catch (err: unknown) {
-        logger.error('Failed to reset onboarding profile', describeError(err));
+      } catch (cause: unknown) {
+        logger.error('Failed to reset onboarding profile', describeError(cause));
+
         return false;
       }
     },
   };
-}
-
-function isNotFoundError(err: unknown): boolean {
-  return err instanceof Error && 'code' in err && err.code === 'ENOENT';
 }

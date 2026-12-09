@@ -84,10 +84,13 @@ function OpenShiftModalContent() {
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const cents = parseMajorToMinor(floatInput, 2, { allowEmptyAsZero: true });
+
     if (cents === null) {
       setError('Enter a valid amount, e.g. 200.00');
+
       return;
     }
+
     openShift(cents);
     close();
   };

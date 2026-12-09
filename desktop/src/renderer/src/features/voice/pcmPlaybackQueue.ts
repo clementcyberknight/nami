@@ -25,17 +25,21 @@ export class Pcm16PlaybackQueue {
     if (this.context === null || this.context.state === 'closed') {
       this.context = new AudioContext({ sampleRate: ZOOM_AUDIO_RATE });
     }
+
     if (this.context.state === 'suspended') {
       void this.context.resume();
     }
+
     return this.context;
   }
 
   public enqueuePcm16Base64(itemId: string, base64: string): void {
     const samples = base64ToFloat32Pcm16(base64);
+
     if (samples.length === 0) return;
 
     const ctx = this.ensureContext();
+
     if (itemId !== '' && itemId !== this.currentItemId) {
       this.currentItemId = itemId;
       this.itemPlaybackStartTime = Math.max(ctx.currentTime, this.nextStartTime);
@@ -50,10 +54,12 @@ export class Pcm16PlaybackQueue {
     source.connect(ctx.destination);
 
     const startAt = Math.max(ctx.currentTime + 0.01, this.nextStartTime);
+
     if (this.activeSources.size === 0) {
       if (this.totalScheduledDurationSec === 0) {
         this.itemPlaybackStartTime = startAt;
       }
+
       this.onSpeakingChange(true);
     }
 
@@ -63,6 +69,7 @@ export class Pcm16PlaybackQueue {
 
     source.onended = () => {
       this.activeSources.delete(source);
+
       if (this.activeSources.size === 0) {
         this.onSpeakingChange(false);
       }
@@ -74,6 +81,7 @@ export class Pcm16PlaybackQueue {
   /** Stops playback immediately and returns milliseconds played of the current item. */
   public stopAndGetPlayedMs(): number {
     let playedMs = 0;
+
     if (this.context !== null && this.totalScheduledDurationSec > 0) {
       const elapsedSec = Math.max(0, this.context.currentTime - this.itemPlaybackStartTime);
       const boundedSec = Math.min(elapsedSec, this.totalScheduledDurationSec);
@@ -82,6 +90,7 @@ export class Pcm16PlaybackQueue {
 
     for (const source of this.activeSources) {
       source.onended = null;
+
       try {
         source.stop();
         source.disconnect();
@@ -89,21 +98,25 @@ export class Pcm16PlaybackQueue {
         logger.debug('AudioBufferSourceNode already stopped during interrupt', describeError(err));
       }
     }
+
     this.activeSources.clear();
     this.nextStartTime = 0;
     this.totalScheduledDurationSec = 0;
     this.onSpeakingChange(false);
+
     return playedMs;
   }
 
   public async dispose(): Promise<void> {
     this.stopAndGetPlayedMs();
+
     if (this.context !== null) {
       try {
         await this.context.close();
       } catch (err: unknown) {
         logger.warn('Playback AudioContext close failed during dispose', describeError(err));
       }
+
       this.context = null;
     }
   }

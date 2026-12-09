@@ -14,7 +14,9 @@ describe('saveOnboardingInputSchema', () => {
       revenueBand: '50K_TO_150K',
       teamSizeBand: 'GROWING_6_15',
     });
+
     expect(result.success).toBe(true);
+
     if (result.success) {
       expect(result.data.businessName).toBe('Harbor Bistro');
       expect(result.data.ownerName).toBe('Maya Chen');
@@ -28,6 +30,7 @@ describe('saveOnboardingInputSchema', () => {
       revenueBand: 'INVALID',
       teamSizeBand: 'SOLO',
     });
+
     expect(result.success).toBe(false);
   });
 });
@@ -52,6 +55,7 @@ describe('createOnboardingStore', () => {
 
   it('persists, reloads, and resets an onboarding profile', async () => {
     const store = createOnboardingStore(join(tempDir, 'profile.json'), createLogger('test'));
+
     const saved = await store.save({
       businessName: 'Harbor Bistro',
       ownerName: 'Maya Chen',

@@ -27,6 +27,7 @@ export const TaskCard = memo(function TaskCard({ task, isDragging, onDragStart, 
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (!event.altKey) return;
+
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
       onMove(task.id, -1);

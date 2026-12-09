@@ -1,4 +1,5 @@
 export const TIMEFRAMES = ['today', '7d', '30d', 'year'] as const;
+
 export type Timeframe = (typeof TIMEFRAMES)[number];
 
 export const TIMEFRAME_LABELS: Readonly<Record<Timeframe, string>> = {
@@ -16,6 +17,6 @@ export const PREVIOUS_PERIOD_LABELS: Readonly<Record<Timeframe, string>> = {
   year: 'Last year',
 };
 
-export function isTimeframe(value: unknown): value is Timeframe {
+export function isTimeframe(value: string | number | null | undefined): value is Timeframe {
   return TIMEFRAMES.some((timeframe) => timeframe === value);
 }

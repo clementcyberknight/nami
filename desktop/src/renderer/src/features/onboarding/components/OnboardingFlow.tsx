@@ -45,6 +45,12 @@ interface FieldErrors {
   readonly age?: string;
 }
 
+interface MutableFieldErrors {
+  ownerName?: string;
+  businessName?: string;
+  age?: string;
+}
+
 interface OptionListProps<T extends string> {
   readonly label: string;
   readonly options: readonly BandOption<T>[];
@@ -85,28 +91,43 @@ export function OnboardingFlow({ saveError, onSubmit }: OnboardingFlowProps) {
   const clearFieldError = (field: keyof FieldErrors): void => {
     if (errors[field] === undefined) return;
     setErrors((prev) => {
-      const next: Record<string, string | undefined> = { ...prev };
-      next[field] = undefined;
+      const next: MutableFieldErrors = {};
+
+      if (field !== 'ownerName' && prev.ownerName !== undefined) next.ownerName = prev.ownerName;
+
+      if (field !== 'businessName' && prev.businessName !== undefined) {
+        next.businessName = prev.businessName;
+      }
+
+      if (field !== 'age' && prev.age !== undefined) next.age = prev.age;
+
       return next;
     });
   };
 
   const handleProfileSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    const nextErrors: { ownerName?: string; businessName?: string; age?: string } = {};
+    const nextErrors: MutableFieldErrors = {};
+
     if (ownerName.trim().length < 2) nextErrors.ownerName = 'Enter your name';
+
     if (businessName.trim().length < 2) nextErrors.businessName = 'Enter your business name';
+
     if (!ageConfirmed) nextErrors.age = 'Please confirm to continue';
+
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
+
       return;
     }
+
     setErrors({});
     setStep(2);
   };
 
   const handleRevenueSelect = (raw: string): void => {
     const parsed = revenueBandSchema.safeParse(raw);
+
     if (!parsed.success) return;
     setRevenueBand(parsed.data);
     setStep(3);
@@ -114,6 +135,7 @@ export function OnboardingFlow({ saveError, onSubmit }: OnboardingFlowProps) {
 
   const handleTeamSizeSelect = (raw: string): void => {
     const parsedTeam = teamSizeBandSchema.safeParse(raw);
+
     if (!parsedTeam.success) return;
     setTeamSizeBand(parsedTeam.data);
 
@@ -123,10 +145,13 @@ export function OnboardingFlow({ saveError, onSubmit }: OnboardingFlowProps) {
       revenueBand,
       teamSizeBand: parsedTeam.data,
     });
+
     if (!profile.success) {
       setStep(1);
+
       return;
     }
+
     void onSubmit(profile.data);
   };
 

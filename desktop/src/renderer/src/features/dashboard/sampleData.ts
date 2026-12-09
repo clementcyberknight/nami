@@ -38,6 +38,7 @@ function recentSales(now: Date): readonly RecentSale[] {
   const minutesAgo = [3, 11, 18, 26, 41, 58];
   const totals = [3_250, 1_450, 5_870, 900, 2_600, 4_120];
   const items = [3, 1, 6, 1, 2, 4];
+
   return minutesAgo.map((minutes, index) => ({
     id: `s${String(index)}`,
     orderNumber: `#${String(1048 - index)}`,
@@ -50,11 +51,13 @@ function recentSales(now: Date): readonly RecentSale[] {
 
 export function getSampleDashboard(timeframe: Timeframe, now: Date): DashboardData {
   const scale = SCALE[timeframe];
+
   const categories = BASE_CATEGORIES.map((row) => ({
     category: row.category,
     currentCents: row.currentCents * scale,
     previousCents: row.previousCents * scale,
   }));
+
   const revenueCents = categories.reduce((sum, row) => sum + row.currentCents, 0);
   const previousRevenueCents = categories.reduce((sum, row) => sum + row.previousCents, 0);
 

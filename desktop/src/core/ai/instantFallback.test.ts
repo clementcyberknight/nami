@@ -150,6 +150,7 @@ describe('runInstantAgentFallback (Vercel AI SDK core tools)', () => {
 
   it('restocks, inspects history, resets restock, and confirms deletion via AI SDK tools', async () => {
     const actions: AgentUiAction[] = [];
+
     const hooks = {
       onStep: () => {
         // recorded by caller
@@ -164,6 +165,7 @@ describe('runInstantAgentFallback (Vercel AI SDK core tools)', () => {
       buildSnapshot(),
       hooks,
     );
+
     expect(restockReply).toContain('+8 bowls');
     expect(
       actions.some((a) => a.kind === 'inventory_restock_product' && a.quantity === 8),
@@ -174,6 +176,7 @@ describe('runInstantAgentFallback (Vercel AI SDK core tools)', () => {
       buildSnapshot(),
       hooks,
     );
+
     expect(historyReply).toContain('Stock & Restock History');
     expect(actions.some((a) => a.kind === 'inventory_open_history' && a.itemId === 'i1')).toBe(
       true,
@@ -184,6 +187,7 @@ describe('runInstantAgentFallback (Vercel AI SDK core tools)', () => {
       buildSnapshot(),
       hooks,
     );
+
     expect(resetReply).toContain('-**10 bowls**');
     expect(actions.some((a) => a.kind === 'inventory_reset_restock' && a.itemId === 'i1')).toBe(
       true,
@@ -194,12 +198,14 @@ describe('runInstantAgentFallback (Vercel AI SDK core tools)', () => {
       buildSnapshot(),
       hooks,
     );
+
     expect(askDelete).toContain('Confirm deletion of **Grilled Chicken Bowl**');
     expect(actions.some((a) => a.kind === 'inventory_delete_product')).toBe(false);
 
     const confirmDelete = await runInstantAgentFallback('Yes', buildSnapshot(), hooks, [
       { role: 'assistant', content: askDelete },
     ]);
+
     expect(confirmDelete).toContain('Deleted **Grilled Chicken Bowl**');
     expect(actions.some((a) => a.kind === 'inventory_delete_product' && a.itemId === 'i1')).toBe(
       true,
@@ -212,6 +218,7 @@ describe('runInstantAgentFallback (Vercel AI SDK core tools)', () => {
     const relate = new RelateMemoryClient(rlFile);
     const steps: ChatToolStep[] = [];
     const actions: AgentUiAction[] = [];
+
     const hooks = {
       onStep: (step: ChatToolStep) => {
         steps.push(step);
@@ -229,6 +236,7 @@ describe('runInstantAgentFallback (Vercel AI SDK core tools)', () => {
         [],
         relate,
       );
+
       expect(rememberReply).toContain('Ridgecrest Farms');
       expect(rememberReply).toContain('[:SUPERSEDES]');
 
@@ -239,6 +247,7 @@ describe('runInstantAgentFallback (Vercel AI SDK core tools)', () => {
         [],
         relate,
       );
+
       expect(briefingReply).toContain('Connected Memory Briefing');
       expect(briefingReply).toContain('Ridgecrest Farms');
       expect(briefingReply).toContain('Sarah Jenkins');
@@ -250,6 +259,7 @@ describe('runInstantAgentFallback (Vercel AI SDK core tools)', () => {
         [],
         relate,
       );
+
       expect(orderForGuest).toContain('Grilled Chicken Bowl');
       expect(orderForGuest).toContain('Relate Guest Alert (Sarah Jenkins)');
       expect(orderForGuest).toContain('peanut & shellfish allergy');

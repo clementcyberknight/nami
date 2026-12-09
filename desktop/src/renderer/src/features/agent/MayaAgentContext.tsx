@@ -77,12 +77,14 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
   const posCart = usePosCart();
   const tasks = useTasks();
   const chatThreads = useChatThreads();
+
   const {
     settings: voiceSettings,
     isLoading: isSettingsLoading,
     saveSettings: saveVoiceSettings,
     refreshSettings: refreshVoiceSettings,
   } = useVoiceAgentSettings();
+
   const { aiSettings, isAiSettingsLoading, saveAiSettings } = useAiSdkSettings();
   const { memoryBriefing, executeMemoryCommand, refreshMemoryBriefing } = useRelateMemory();
 
@@ -169,8 +171,10 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
   const toggleOrInterruptVoice = useCallback(async (): Promise<void> => {
     if (!voice.voiceActive && proactive.proactiveSpeaking) {
       proactive.dismissProactiveReminder();
+
       return;
     }
+
     proactive.dismissProactiveReminder();
     await voice.toggleVoiceSession();
   }, [proactive, voice]);
@@ -217,8 +221,10 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
 
 export function useMayaAgent(): MayaAgentContextValue {
   const context = useContext(MayaAgentContext);
+
   if (context === null) {
     throw new Error('useMayaAgent must be used inside a MayaAgentProvider');
   }
+
   return context;
 }

@@ -7,11 +7,13 @@
 export function originOf(rawUrl: string): string | null {
   try {
     const url = new URL(rawUrl);
+
     return `${url.protocol}//${url.host}`;
   } catch (err: unknown) {
     if (err instanceof TypeError) {
       return null;
     }
+
     throw err;
   }
 }
@@ -26,20 +28,26 @@ export function isSameOrigin(rawUrl: string, expectedOrigin: string): boolean {
  */
 export function toSafeRelativePath(pathname: string): string | null {
   let decoded: string;
+
   try {
     decoded = decodeURIComponent(pathname);
   } catch (err: unknown) {
     if (err instanceof URIError) {
       return null;
     }
+
     throw err;
   }
+
   if (decoded.includes('\0')) {
     return null;
   }
+
   const segments = decoded.split(/[/\\]+/).filter((segment) => segment.length > 0);
+
   if (segments.some((segment) => segment === '..' || segment.includes(':'))) {
     return null;
   }
+
   return segments.length === 0 ? 'index.html' : segments.join('/');
 }

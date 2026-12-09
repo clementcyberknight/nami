@@ -55,6 +55,7 @@ const THREAD_PREFIX = 'thread:';
 
 function AppShellWorkspace() {
   const { activePage, setActivePage, settingsOpen, setSettingsOpen } = useNavigation();
+
   const { threads, activeThreadId, activeThread, startNewChat, selectThread, deleteThread } =
     useChatThreads();
 
@@ -80,8 +81,10 @@ function AppShellWorkspace() {
       const threadId = key.slice(THREAD_PREFIX.length);
       selectThread(threadId);
       setActivePage('chat');
+
       return;
     }
+
     if (isAppPage(key)) {
       setActivePage(key);
     }

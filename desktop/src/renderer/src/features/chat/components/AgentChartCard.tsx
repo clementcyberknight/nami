@@ -44,11 +44,14 @@ function formatChartNumber(
     if (compact && Math.abs(value) >= 1_000) {
       return `${(value / 1_000).toFixed(1)}k`;
     }
+
     return Math.round(value).toLocaleString('en-US');
   }
+
   if (compact && Math.abs(value) >= 1_000) {
     return `$${(value / 1_000).toFixed(1)}k`;
   }
+
   return value.toLocaleString('en-US', {
     style: 'currency',
     currency: 'USD',
@@ -135,7 +138,7 @@ export function AgentChartCard({ chart }: AgentChartCardProps) {
               <Tooltip
                 cursor={{ fill: 'var(--color-chart-track)', opacity: 0.45 }}
                 formatter={(val) => [
-                  formatChartNumber(typeof val === 'number' ? val : Number(val), chart.valueFormat),
+                  formatChartNumber(Number(val), chart.valueFormat),
                   heading,
                 ]}
               />
@@ -172,7 +175,7 @@ export function AgentChartCard({ chart }: AgentChartCardProps) {
               />
               <Tooltip
                 formatter={(val) => [
-                  formatChartNumber(typeof val === 'number' ? val : Number(val), chart.valueFormat),
+                  formatChartNumber(Number(val), chart.valueFormat),
                   heading,
                 ]}
               />
@@ -190,7 +193,7 @@ export function AgentChartCard({ chart }: AgentChartCardProps) {
             <PieChart>
               <Tooltip
                 formatter={(val) =>
-                  formatChartNumber(typeof val === 'number' ? val : Number(val), chart.valueFormat)
+                  formatChartNumber(Number(val), chart.valueFormat)
                 }
               />
               <Pie
@@ -214,8 +217,10 @@ export function AgentChartCard({ chart }: AgentChartCardProps) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-separator-border pt-2.5">
           {chart.data.map((slice, idx) => {
             const pct = totalValue > 0 ? Math.round((slice.value / totalValue) * 100) : 0;
+
             const dotClass =
               PIE_LEGEND_DOT_CLASSES[idx % PIE_LEGEND_DOT_CLASSES.length] ?? 'bg-chart-9-active';
+
             return (
               <div key={slice.label} className="flex items-center gap-1.5 text-caption-1-regular">
                 <span className={cx('size-2 rounded-full', dotClass)} aria-hidden />

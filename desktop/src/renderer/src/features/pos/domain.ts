@@ -25,6 +25,7 @@ export function calculateOrderTotals(lines: readonly OrderLine[], taxRateBps = T
   const itemCount = sumMinor(lines.map((line) => line.quantity));
   const subtotalCents = sumMinor(lines.map((line) => multiplyMinor(line.unitPriceCents, line.quantity)));
   const taxCents = calculateTaxMinor(subtotalCents, taxRateBps, 'half_up');
+
   return {
     itemCount,
     subtotalCents,
@@ -40,8 +41,10 @@ export function addProductQuantityToLines(
   quantity: number,
 ): readonly OrderLine[] {
   const safeQty = Math.trunc(quantity);
+
   if (item.quantity <= 0 || safeQty <= 0) return lines;
   const existing = lines.find((line) => line.itemId === item.id);
+
   if (existing === undefined) {
     return [
       ...lines,
@@ -54,7 +57,9 @@ export function addProductQuantityToLines(
       },
     ];
   }
+
   const nextQty = Math.min(item.quantity, existing.quantity + safeQty);
+
   return lines.map((line) =>
     line.itemId === item.id ? { ...line, quantity: nextQty, maxStock: item.quantity } : line,
   );
@@ -72,11 +77,14 @@ export function setProductQuantityInLines(
   quantity: number,
 ): readonly OrderLine[] {
   const safeQty = Math.trunc(quantity);
+
   if (safeQty <= 0 || item.quantity <= 0) {
     return lines.filter((line) => line.itemId !== item.id);
   }
+
   const capped = Math.min(item.quantity, safeQty);
   const existing = lines.find((line) => line.itemId === item.id);
+
   if (existing === undefined) {
     return [
       ...lines,
@@ -89,6 +97,7 @@ export function setProductQuantityInLines(
       },
     ];
   }
+
   return lines.map((line) =>
     line.itemId === item.id ? { ...line, quantity: capped, maxStock: item.quantity } : line,
   );
@@ -101,15 +110,19 @@ export function stepLineQuantity(
   delta: -1 | 1,
 ): readonly OrderLine[] {
   const next: OrderLine[] = [];
+
   for (const line of lines) {
     if (line.itemId !== itemId) {
       next.push(line);
       continue;
     }
+
     const updated = Math.min(line.maxStock, line.quantity + delta);
+
     if (updated > 0) {
       next.push({ ...line, quantity: updated });
     }
   }
+
   return next;
 }

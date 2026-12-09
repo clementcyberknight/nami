@@ -7,6 +7,7 @@ export const receiptLineSchema = z.object({
   unitPriceCents: z.number().int().min(0),
   lineTotalCents: z.number().int().min(0),
 });
+
 export type ReceiptLine = z.infer<typeof receiptLineSchema>;
 
 export const receiptSplitSchema = z.object({
@@ -29,4 +30,5 @@ export const thermalReceiptPayloadSchema = z.object({
   payment: z.enum(['cash', 'transfer', 'card', 'store_credit', 'split']),
   splitBreakdown: receiptSplitSchema.nullable(),
 });
+
 export type ThermalReceiptPayload = z.infer<typeof thermalReceiptPayloadSchema>;

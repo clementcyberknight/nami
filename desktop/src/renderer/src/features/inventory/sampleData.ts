@@ -8,6 +8,7 @@ import type { InventoryItem } from './types';
 /** Minimal neutral SVG product tile so sample items have crisp, lightweight artwork offline. */
 function sampleArtwork(initials: string, bg: string, fg: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><rect width="160" height="160" fill="${bg}"/><circle cx="80" cy="80" r="46" fill="${fg}" fill-opacity="0.09"/><text x="80" y="88" text-anchor="middle" font-family="system-ui,sans-serif" font-size="26" font-weight="600" fill="${fg}" letter-spacing="-0.5">${initials}</text></svg>`;
+
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
@@ -40,25 +41,27 @@ const ITEMS: readonly SeedProduct[] = [
 ];
 
 /** Days from today until each item expires; missing entries do not expire. */
-const EXPIRY_DAYS: Readonly<Record<string, number>> = {
-  i1: 2,
-  i3: 1,
-  i5: 5,
-  i9: 0,
-  i10: 3,
-  i11: 4,
-};
+const EXPIRY_DAYS = new Map<string, number>([
+  ['i1', 2],
+  ['i3', 1],
+  ['i5', 5],
+  ['i9', 0],
+  ['i10', 3],
+  ['i11', 4],
+]);
 
 function addDays(now: Date, days: number): string {
   const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
+
   return `${String(date.getFullYear())}-${month}-${day}`;
 }
 
 export function getSampleInventory(now: Date): readonly InventoryItem[] {
   return ITEMS.map(({ initials, bg, fg, ...item }) => {
-    const days = EXPIRY_DAYS[item.id];
+    const days = EXPIRY_DAYS.get(item.id);
+
     return {
       ...item,
       expiresOn: days === undefined ? null : addDays(now, days),

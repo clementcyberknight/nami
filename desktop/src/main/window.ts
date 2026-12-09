@@ -33,8 +33,8 @@ export function createMainWindow({ url, logger }: MainWindowOptions): BrowserWin
     window.show();
   });
 
-  window.loadURL(url).catch((err: unknown) => {
-    logger.error('Failed to load renderer', describeError(err));
+  window.loadURL(url).catch((cause: unknown) => {
+    logger.error('Failed to load renderer', describeError(cause));
   });
 
   return window;

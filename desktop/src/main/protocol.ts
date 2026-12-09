@@ -20,15 +20,20 @@ export function handleAppProtocol(rendererDir: string, contentSecurityPolicy: st
 
   protocol.handle(APP_SCHEME, async (request) => {
     const url = new URL(request.url);
+
     if (url.host !== APP_HOST) {
       return new Response('Not found', { status: 404 });
     }
+
     const safePath = toSafeRelativePath(url.pathname);
+
     if (safePath === null) {
       return new Response('Forbidden', { status: 403 });
     }
+
     const filePath = resolve(root, safePath);
     const fromRoot = relative(root, filePath);
+
     if (fromRoot.startsWith('..') || isAbsolute(fromRoot)) {
       return new Response('Forbidden', { status: 403 });
     }
@@ -36,6 +41,7 @@ export function handleAppProtocol(rendererDir: string, contentSecurityPolicy: st
     const fileResponse = await net.fetch(pathToFileURL(filePath).toString());
     const headers = new Headers(fileResponse.headers);
     headers.set('Content-Security-Policy', contentSecurityPolicy);
+
     return new Response(fileResponse.body, { status: fileResponse.status, headers });
   });
 }

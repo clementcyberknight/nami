@@ -56,6 +56,7 @@ export const appInfoSchema = z.object({
   node: z.string(),
   platform: z.string(),
 });
+
 export type AppInfo = z.infer<typeof appInfoSchema>;
 
 interface IpcTypes {
@@ -81,6 +82,7 @@ interface IpcTypes {
 }
 
 export type IpcInput<C extends IpcChannel> = IpcTypes[C]['input'];
+
 export type IpcOutput<C extends IpcChannel> = IpcTypes[C]['output'];
 
 export type IpcContract = {

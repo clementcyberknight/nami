@@ -17,6 +17,7 @@ import { createMainWindow } from './window';
 
 const dotenvLogger = createLogger('dotenv');
 const envResult = loadLocalEnvFiles(process.cwd(), dotenvLogger);
+
 if (!envResult.ok) {
   dotenvLogger.warn('Continuing startup after environment file read failure', {
     code: envResult.error.code,
@@ -27,7 +28,9 @@ if (!envResult.ok) {
 const logger = createLogger('lifecycle');
 
 app.enableSandbox();
+
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 registerAppScheme();
 
 if (!app.requestSingleInstanceLock()) {
@@ -46,6 +49,7 @@ function startApp(): void {
     .then(async () => {
       const csp = buildContentSecurityPolicy(target);
       hardenDefaultSession(target, csp, logger);
+
       if (!target.isDevServer) {
         handleAppProtocol(target.rendererDir, csp);
       }
@@ -55,16 +59,19 @@ function startApp(): void {
         cwd: process.cwd(),
         userDataDir: app.getPath('userData'),
       });
+
       await mkdir(paths.dataDir, { recursive: true });
 
       const onboardingStore = createOnboardingStore(
         paths.onboardingProfilePath,
         createLogger('onboarding-store'),
       );
+
       const aiSettingsStore = createAiSettingsStore(
         paths.aiSettingsPath,
         createLogger('ai-settings'),
       );
+
       const coreSupervisor = createCoreSupervisor(
         aiSettingsStore,
         paths.relateMemoryPath,
@@ -76,6 +83,7 @@ function startApp(): void {
         .load()
         .then((existing) => {
           if (existing === null) return;
+
           return coreSupervisor.executeMemoryCommand({
             kind: 'sync_owner_business',
             businessName: existing.businessName,
@@ -84,13 +92,15 @@ function startApp(): void {
             teamSize: existing.teamSizeBand,
           });
         })
-        .catch((err: unknown) => {
-          logger.warn('Initial Relate onboarding profile sync skipped', describeError(err));
+        .catch((cause: unknown) => {
+          logger.warn('Initial Relate onboarding profile sync skipped', describeError(cause));
         });
+
       const voiceSettingsStore = createVoiceSettingsStore(
         paths.voiceSettingsPath,
         createLogger('voice-settings'),
       );
+
       const voiceBridge = createVoiceAgentBridge(voiceSettingsStore, createLogger('voice-bridge'));
 
       app.on('before-quit', () => {
@@ -119,8 +129,8 @@ function startApp(): void {
       });
       logger.info('App ready', { devServer: target.isDevServer, dataDir: paths.dataDir });
     })
-    .catch((err: unknown) => {
-      logger.error('Startup failed', describeError(err));
+    .catch((cause: unknown) => {
+      logger.error('Startup failed', describeError(cause));
       app.quit();
     });
 

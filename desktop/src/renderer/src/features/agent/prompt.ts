@@ -17,14 +17,17 @@ export function buildMayaVocabularyPhrases(
 
   const push = (raw: string): void => {
     const clean = raw.trim();
+
     if (!clean || clean.length > 100) return;
     const key = clean.toLowerCase();
+
     if (seen.has(key)) return;
     seen.add(key);
     phrases.push(clean);
   };
 
   for (const name of productNames) push(name);
+
   for (const entity of extraEntityNames) push(entity);
 
   for (const term of [

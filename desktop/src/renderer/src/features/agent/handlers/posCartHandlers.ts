@@ -16,15 +16,21 @@ import {
 
 export function describeSplitBreakdown(breakdown: SplitPaymentBreakdown): string {
   const parts: string[] = [];
+
   if (breakdown.cash > 0) parts.push(`${formatMoney(breakdown.cash)} cash`);
+
   if (breakdown.transfer > 0) parts.push(`${formatMoney(breakdown.transfer)} transfer`);
+
   if (breakdown.card > 0) parts.push(`${formatMoney(breakdown.card)} card`);
+
   if (breakdown.store_credit > 0) parts.push(`${formatMoney(breakdown.store_credit)} store credit`);
+
   return parts.join(' + ');
 }
 
 export const handleSearchProducts: AgentToolHandler = (ctx, args) => {
   const query = readString(args, 'query') ?? '';
+
   if (!query) {
     return {
       ok: false,
@@ -32,10 +38,13 @@ export const handleSearchProducts: AgentToolHandler = (ctx, args) => {
       payload: { ok: false },
     };
   }
+
   if (readBoolean(args, 'filter_pos_screen') === true) {
     ctx.navigation.setPosSearchQuery(query);
   }
+
   const { matches } = matchInventoryProducts(ctx.inventory.items, query);
+
   if (matches.length === 0) {
     return {
       ok: false,
@@ -43,16 +52,18 @@ export const handleSearchProducts: AgentToolHandler = (ctx, args) => {
       payload: { ok: false, matches: [] },
     };
   }
+
   const candidates = matches.slice(0, 5).map(toProductCandidate);
   ctx.setPendingCandidates(candidates);
   const formatted = formatCandidateList(candidates);
+
   return {
     ok: true,
     message:
       candidates.length === 1
         ? `Found ${formatted}.`
         : `Found ${String(matches.length)} matching products: ${formatted}.`,
-    payload: { ok: true, candidates },
+    payload: { ok: true, candidates: candidates.map((c) => ({ ...c })) },
     candidates,
     badge: makeBadge(`Searched "${query}"`, 'neutral'),
   };
@@ -79,7 +90,9 @@ export const handlePosAddItem: AgentToolHandler = (ctx, args) => {
         payload: { ok: false },
       };
     }
+
     const { exact, matches } = matchInventoryProducts(ctx.inventory.items, query);
+
     if (matches.length === 0) {
       return {
         ok: false,
@@ -87,22 +100,26 @@ export const handlePosAddItem: AgentToolHandler = (ctx, args) => {
         payload: { ok: false },
       };
     }
+
     if (exact === null && matches.length > 1) {
       const candidates = matches.slice(0, 5).map(toProductCandidate);
       ctx.setPendingCandidates(candidates);
+
       return {
         ok: false,
         message: `I found ${String(matches.length)} matches for "${query}": ${formatCandidateList(candidates)}. Reply with 1, 2, or 3.`,
-        payload: { ok: false, candidates },
+        payload: { ok: false, candidates: candidates.map((c) => ({ ...c })) },
         candidates,
       };
     }
+
     chosen = exact ?? matches[0] ?? null;
   }
 
   if (chosen === null) {
     return { ok: false, message: 'Product could not be resolved.', payload: { ok: false } };
   }
+
   if (chosen.quantity <= 0) {
     return {
       ok: false,
@@ -113,7 +130,9 @@ export const handlePosAddItem: AgentToolHandler = (ctx, args) => {
 
   const existingInCart =
     ctx.posCart.lines.find((line) => line.itemId === chosen.id)?.quantity ?? 0;
+
   const availableToAdd = chosen.quantity - existingInCart;
+
   if (availableToAdd <= 0) {
     return {
       ok: false,
@@ -128,6 +147,7 @@ export const handlePosAddItem: AgentToolHandler = (ctx, args) => {
 
   const cappedNote =
     actualAdded < quantity ? ` (capped at ${String(chosen.quantity)} ${chosen.unit} in stock)` : '';
+
   return {
     ok: true,
     message: `Added ${String(actualAdded)} × ${chosen.name} (${formatMoney(chosen.priceCents)} each)${cappedNote} to the POS order.`,
@@ -147,6 +167,7 @@ export const handlePosAddItem: AgentToolHandler = (ctx, args) => {
 export const handlePosSetQuantity: AgentToolHandler = (ctx, args) => {
   const query = readString(args, 'query') ?? '';
   const rawQty = readNumber(args, 'quantity');
+
   if (!query || rawQty === undefined || rawQty < 0) {
     return {
       ok: false,
@@ -154,9 +175,11 @@ export const handlePosSetQuantity: AgentToolHandler = (ctx, args) => {
       payload: { ok: false },
     };
   }
+
   const quantity = Math.trunc(rawQty);
   const { exact, matches } = matchInventoryProducts(ctx.inventory.items, query);
   const target = exact ?? matches[0] ?? null;
+
   if (target === null) {
     return {
       ok: false,
@@ -164,8 +187,10 @@ export const handlePosSetQuantity: AgentToolHandler = (ctx, args) => {
       payload: { ok: false },
     };
   }
+
   if (quantity === 0) {
     ctx.posCart.removeLine(target.id);
+
     return {
       ok: true,
       message: `Removed ${target.name} from the POS order.`,
@@ -173,11 +198,14 @@ export const handlePosSetQuantity: AgentToolHandler = (ctx, args) => {
       badge: makeBadge(`Removed ${target.name}`, 'amber'),
     };
   }
+
   if (target.quantity <= 0) {
     return { ok: false, message: `${target.name} is out of stock.`, payload: { ok: false } };
   }
+
   const capped = Math.min(target.quantity, quantity);
   ctx.posCart.setItemQuantity(target, capped);
+
   return {
     ok: true,
     message: `Set ${target.name} quantity to ${String(capped)}.`,
@@ -190,6 +218,7 @@ export const handlePosRemoveItem: AgentToolHandler = (ctx, args) => {
   const query = readString(args, 'query') ?? '';
   const needle = query.toLowerCase();
   const cartMatch = ctx.posCart.lines.find((line) => line.name.toLowerCase().includes(needle));
+
   if (cartMatch === undefined) {
     return {
       ok: false,
@@ -197,7 +226,9 @@ export const handlePosRemoveItem: AgentToolHandler = (ctx, args) => {
       payload: { ok: false },
     };
   }
+
   ctx.posCart.removeLine(cartMatch.itemId);
+
   return {
     ok: true,
     message: `Removed ${cartMatch.name} from the POS cart.`,
@@ -214,8 +245,10 @@ export const handlePosClearCart: AgentToolHandler = (ctx) => {
       payload: { ok: true, cleared: false },
     };
   }
+
   ctx.posCart.clearCart();
   ctx.setPendingCandidates([]);
+
   return {
     ok: true,
     message: 'Cleared all items from the POS cart.',
@@ -228,6 +261,7 @@ export const handlePosGetCart: AgentToolHandler = (ctx) => {
   const { lines, totals, payment, splitBreakdown } = ctx.posCart;
   const taxLabel = formatBpsPercent(ctx.operations.taxRateBps);
   const shiftStatus = ctx.operations.activeShift !== null ? 'open' : 'closed';
+
   if (lines.length === 0) {
     return {
       ok: true,
@@ -235,9 +269,11 @@ export const handlePosGetCart: AgentToolHandler = (ctx) => {
       payload: { ok: true, lines: [], total: '$0.00', shiftStatus, taxRate: taxLabel },
     };
   }
+
   const lineSummary = lines
     .map((line) => `${String(line.quantity)} × ${line.name} (${formatMoney(line.unitPriceCents * line.quantity)})`)
     .join(', ');
+
   const paymentDesc =
     payment === 'split' && splitBreakdown !== null
       ? `split (${describeSplitBreakdown(splitBreakdown)})`

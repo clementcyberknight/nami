@@ -21,11 +21,14 @@ export interface RendererTarget {
  */
 export function resolveRendererTarget(isPackaged: boolean, devServerUrl: string | undefined): RendererTarget {
   const rendererDir = join(__dirname, '../renderer');
+
   if (!isPackaged && devServerUrl !== undefined) {
     const devOrigin = originOf(devServerUrl);
+
     if (devOrigin !== null) {
       return { url: devServerUrl, origin: devOrigin, isDevServer: true, rendererDir };
     }
   }
+
   return { url: APP_ENTRY_URL, origin: `${APP_SCHEME}://${APP_HOST}`, isDevServer: false, rendererDir };
 }

@@ -39,6 +39,7 @@ function computeBounds(element: HTMLElement, offset: Offset): Bounds {
   const rect = element.getBoundingClientRect();
   const baseLeft = rect.left - offset.x;
   const baseTop = rect.top - offset.y;
+
   return {
     minX: VIEWPORT_MARGIN - baseLeft,
     maxX: window.innerWidth - VIEWPORT_MARGIN - (baseLeft + rect.width),
@@ -87,6 +88,7 @@ export function FloatingVoiceOrb() {
     toggleVoiceSession,
     stopVoiceSession,
   } = useMayaAgent();
+
   const { setSettingsOpen } = useNavigation();
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -97,6 +99,7 @@ export function FloatingVoiceOrb() {
   const place = useCallback((x: number, y: number): void => {
     offset.current = { x, y };
     const root = rootRef.current;
+
     if (root !== null) {
       root.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
     }
@@ -105,6 +108,7 @@ export function FloatingVoiceOrb() {
   useEffect(() => {
     const onResize = (): void => {
       const root = rootRef.current;
+
       if (root === null) return;
       const bounds = computeBounds(root, offset.current);
       place(
@@ -112,7 +116,9 @@ export function FloatingVoiceOrb() {
         clamp(offset.current.y, bounds.minY, bounds.maxY),
       );
     };
+
     window.addEventListener('resize', onResize);
+
     return () => {
       window.removeEventListener('resize', onResize);
     };
@@ -135,14 +141,18 @@ export function FloatingVoiceOrb() {
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>): void => {
     const state = drag.current;
+
     if (state?.pointerId !== event.pointerId) return;
     const dx = event.clientX - state.startX;
     const dy = event.clientY - state.startY;
+
     if (!state.moved && Math.hypot(dx, dy) < CLICK_SLOP_PX) return;
+
     if (!state.moved) {
       state.moved = true;
       setIsDragging(true);
     }
+
     const { bounds, origin } = state;
     place(
       clamp(origin.x + dx, bounds.minX, bounds.maxX),
@@ -152,12 +162,15 @@ export function FloatingVoiceOrb() {
 
   const finishDrag = (event: PointerEvent<HTMLDivElement>): void => {
     const state = drag.current;
+
     if (state?.pointerId !== event.pointerId) return;
     drag.current = null;
     setIsDragging(false);
+
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
+
     if (!state.moved && event.type === 'pointerup') {
       void toggleVoiceSession();
     }
@@ -167,14 +180,17 @@ export function FloatingVoiceOrb() {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       void toggleVoiceSession();
+
       return;
     }
+
     const step = {
       ArrowLeft: [-KEY_STEP_PX, 0],
       ArrowRight: [KEY_STEP_PX, 0],
       ArrowUp: [0, -KEY_STEP_PX],
       ArrowDown: [0, KEY_STEP_PX],
     }[event.key];
+
     if (step === undefined) return;
     event.preventDefault();
     const container = rootRef.current ?? event.currentTarget;
@@ -187,11 +203,13 @@ export function FloatingVoiceOrb() {
 
   const isProactiveBanner = !voiceActive && !voiceConnecting && proactiveReminderText !== null;
   const showBubble = voiceActive || voiceConnecting || voiceError !== null || isProactiveBanner;
+
   const activeText = isProactiveBanner
     ? proactiveReminderText
     : liveReply.trim() !== ''
       ? liveReply
       : liveTranscript;
+
   const displayedBadge = isProactiveBanner ? proactiveReminderBadge : lastVoiceBadge;
 
   return (

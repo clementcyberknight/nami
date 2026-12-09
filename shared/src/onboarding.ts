@@ -6,6 +6,7 @@ export const revenueBandSchema = z.enum([
   '50K_TO_150K',
   'OVER_150K',
 ]);
+
 export type RevenueBand = z.infer<typeof revenueBandSchema>;
 
 export const teamSizeBandSchema = z.enum([
@@ -14,6 +15,7 @@ export const teamSizeBandSchema = z.enum([
   'GROWING_6_15',
   'LARGE_16_PLUS',
 ]);
+
 export type TeamSizeBand = z.infer<typeof teamSizeBandSchema>;
 
 export const saveOnboardingInputSchema = z.object({
@@ -30,9 +32,11 @@ export const saveOnboardingInputSchema = z.object({
   revenueBand: revenueBandSchema,
   teamSizeBand: teamSizeBandSchema,
 });
+
 export type SaveOnboardingInput = z.infer<typeof saveOnboardingInputSchema>;
 
 export const onboardingProfileSchema = saveOnboardingInputSchema.extend({
   completedAt: z.string().datetime(),
 });
+
 export type OnboardingProfile = z.infer<typeof onboardingProfileSchema>;

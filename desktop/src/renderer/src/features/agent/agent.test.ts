@@ -17,13 +17,33 @@ import type {
   SinglePaymentMethod,
   SplitPaymentBreakdown,
 } from '@/features/pos/types';
-import type { Sale } from '@/features/sales/types';
+import type { Sale, SaleLineItem } from '@/features/sales/types';
 import type { AppPage, SalesPaymentFilter } from '@/features/shell/NavigationContext';
 import type { Task, TaskStatus } from '@/features/tasks/types';
 import type { Timeframe } from '@/lib/timeframe';
 import { matchInventoryProducts, parseCandidateSelection, type ProductCandidate } from './candidates';
 import { executeAgentTool, type AgentAppController } from './executor';
 import { LocalAgentSession } from './localRouter';
+
+interface MutableSale {
+  id: string;
+  orderNumber: string;
+  soldAt: string;
+  itemCount: number;
+  payment: PosPaymentMethod;
+  status: 'paid' | 'refunded';
+  totalCents: number;
+  lines?: readonly SaleLineItem[];
+  splitBreakdown?: SplitPaymentBreakdown;
+}
+
+interface MutableRecordSaleInput {
+  payment: PosPaymentMethod;
+  totalCents: number;
+  itemCount: number;
+  lines: readonly SaleLineItem[];
+  splitBreakdown?: SplitPaymentBreakdown;
+}
 
 function createHarness() {
   let activePage: AppPage = 'dashboard';
@@ -71,6 +91,7 @@ function createHarness() {
       imageUrl: null,
     },
   ];
+
   let history: InventoryHistoryEntry[] = items.map((it) => ({
     id: `hist-init-${it.id}`,
     itemId: it.id,
@@ -82,15 +103,18 @@ function createHarness() {
     createdAt: '2026-12-09T09:00:00.000Z',
     resettable: false,
   }));
+
   let historyModalItemId: string | null = null;
 
   let taxRateBps = 800;
+
   let activeShift: { id: string; openedAt: string; openingCashCents: number; salesIds: string[] } | null = {
     id: 'shift-1',
     openedAt: '2026-12-09T09:00:00.000Z',
     openingCashCents: 20_000,
     salesIds: [],
   };
+
   const recordedSales: Sale[] = [];
   const refundedSaleIds = new Set<string>();
 
@@ -187,6 +211,7 @@ function createHarness() {
       },
       restockItem: (input) => {
         const target = items.find((it) => it.id === input.itemId);
+
         if (target === undefined || input.quantity <= 0) return false;
         const nextQty = target.quantity + input.quantity;
         items = items.map((it) => (it.id === target.id ? { ...it, quantity: nextQty } : it));
@@ -204,13 +229,16 @@ function createHarness() {
           },
           ...history,
         ];
+
         return true;
       },
       resetRestock: (itemId, entryId) => {
         const target = items.find((it) => it.id === itemId);
+
         if (target === undefined) {
           return { ok: false, revertedQuantity: 0, resultingQuantity: 0, reason: 'Not found' };
         }
+
         const active = history.filter(
           (e) =>
             e.itemId === itemId &&
@@ -218,6 +246,7 @@ function createHarness() {
             e.resettable &&
             (entryId === undefined || e.id === entryId),
         );
+
         if (active.length === 0) {
           return {
             ok: false,
@@ -226,6 +255,7 @@ function createHarness() {
             reason: `No active restock entries to reset for ${target.name}.`,
           };
         }
+
         const revertSum = active.reduce((s, e) => s + e.quantityDelta, 0);
         const nextQty = Math.max(0, target.quantity - revertSum);
         const reverted = target.quantity - nextQty;
@@ -245,12 +275,14 @@ function createHarness() {
           },
           ...history.map((e) => (ids.has(e.id) ? { ...e, resettable: false } : e)),
         ];
+
         return { ok: true, revertedQuantity: reverted, resultingQuantity: nextQty };
       },
       deleteItem: (itemId) => {
         const before = items.length;
         items = items.filter((it) => it.id !== itemId);
         history = history.filter((e) => e.itemId !== itemId);
+
         return items.length < before;
       },
       deductStock: (deductions) => {
@@ -291,6 +323,7 @@ function createHarness() {
       },
       get shiftSummary() {
         const gross = recordedSales.reduce((s, sale) => s + sale.totalCents, 0);
+
         return {
           orderCount: recordedSales.length,
           refundCount: refundedSaleIds.size,
@@ -307,7 +340,7 @@ function createHarness() {
         return refundedSaleIds;
       },
       recordSale: (input) => {
-        const sale: Sale = {
+        const sale: MutableSale = {
           id: `sale-${String(recordedSales.length + 1)}`,
           orderNumber: `#${String(1049 + recordedSales.length)}`,
           soldAt: '2026-12-09T12:00:00.000Z',
@@ -316,14 +349,20 @@ function createHarness() {
           status: 'paid',
           totalCents: input.totalCents,
           lines: input.lines,
-          ...(input.splitBreakdown !== undefined ? { splitBreakdown: input.splitBreakdown } : {}),
         };
+
+        if (input.splitBreakdown !== undefined) {
+          sale.splitBreakdown = input.splitBreakdown;
+        }
+
         recordedSales.unshift(sale);
+
         for (const line of input.lines) {
           items = items.map((it) =>
             it.id === line.itemId ? { ...it, quantity: it.quantity - line.quantity } : it,
           );
         }
+
         return sale;
       },
       refundSale: (saleId) => {
@@ -415,10 +454,12 @@ function createHarness() {
       printLastReceipt: () => {
         if (lastReceipt === null) return Promise.resolve(false);
         printCount += 1;
+
         return Promise.resolve(true);
       },
       chargeOrder: () => {
         const totals = calculateOrderTotals(lines, taxRateBps);
+
         const receiptLines = lines.map((l) => ({
           itemId: l.itemId,
           name: l.name,
@@ -426,7 +467,8 @@ function createHarness() {
           unitPriceCents: l.unitPriceCents,
           lineTotalCents: l.unitPriceCents * l.quantity,
         }));
-        const sale = getController().operations.recordSale({
+
+        const recordSaleInput: MutableRecordSaleInput = {
           payment,
           totalCents: totals.totalCents,
           itemCount: totals.itemCount,
@@ -436,8 +478,13 @@ function createHarness() {
             quantity: l.quantity,
             unitPriceCents: l.unitPriceCents,
           })),
-          ...(payment === 'split' && splitBreakdown !== null ? { splitBreakdown } : {}),
-        });
+        };
+
+        if (payment === 'split' && splitBreakdown !== null) {
+          recordSaleInput.splitBreakdown = splitBreakdown;
+        }
+
+        const sale = getController().operations.recordSale(recordSaleInput);
         lines = [];
         lastReceipt = {
           orderNumber: sale.orderNumber,
@@ -453,6 +500,7 @@ function createHarness() {
           splitBreakdown: payment === 'split' ? splitBreakdown : null,
         };
         receiptModalOpen = true;
+
         return { ok: true, sale, receipt: lastReceipt };
       },
     },
@@ -467,17 +515,21 @@ function createHarness() {
           in_progress: [],
           for_review: [],
         };
+
         for (const t of tasks) grouped[t.status].push(t);
+
         return grouped;
       },
       addTask: (input) => {
         const created: Task = { ...input, id: `t${String(tasks.length + 1)}` };
         tasks.push(created);
+
         return created;
       },
       moveTask: (id, status) => {
         const idx = tasks.findIndex((t) => t.id === id);
         const found = tasks[idx];
+
         if (found !== undefined) {
           tasks[idx] = { ...found, status };
         }
@@ -514,10 +566,12 @@ describe('candidate disambiguation & matching', () => {
 
   it('matches plural spoken product queries exactly', () => {
     const harness = createHarness();
+
     const { exact } = matchInventoryProducts(
       harness.getController().inventory.items,
       'Grilled Chicken Bowls',
     );
+
     expect(exact?.id).toBe('i1');
   });
 });
@@ -533,6 +587,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
       timeframe: '30d',
       navigate: true,
     });
+
     expect(dashRes.ok).toBe(true);
     expect(harness.getState().activePage).toBe('dashboard');
     expect(harness.getState().dashboardTimeframe).toBe('30d');
@@ -547,6 +602,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
       query: 'latte',
       quantity: 2,
     });
+
     expect(ambig.ok).toBe(false);
     expect(ambig.candidates?.length).toBe(2);
 
@@ -555,6 +611,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
       candidate_number: 1,
       quantity: 2,
     });
+
     expect(resolved.ok).toBe(true);
     expect(harness.getController().posCart.totals.totalCents).toBe(1_134);
 
@@ -563,6 +620,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
       cash_dollars: 5,
       remaining_to: 'card',
     });
+
     expect(splitRes.ok).toBe(true);
     expect(harness.getState().payment).toBe('split');
     expect(harness.getState().splitBreakdown).toEqual({
@@ -576,6 +634,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
     const confirmStep = executeAgentTool(harness.getController(), 'pos_complete_sale', {
       confirmed: false,
     });
+
     expect(confirmStep.ok).toBe(true);
     expect(confirmStep.payload.checkout).toBe('ask_confirmation');
     expect(harness.getState().recordedSales.length).toBe(0);
@@ -584,6 +643,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
     const completeStep = executeAgentTool(harness.getController(), 'pos_complete_sale', {
       confirmed: true,
     });
+
     expect(completeStep.ok).toBe(true);
     expect(harness.getState().recordedSales.length).toBe(1);
     expect(harness.getState().recordedSales[0]?.orderNumber).toBe('#1049');
@@ -598,6 +658,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
       harness.getController(),
       'Add product 15 Sparkling Water in Drinks at $3.50',
     );
+
     expect(invTurn.reply).toContain('Sparkling Water');
     expect(harness.getState().items[0]?.priceCents).toBe(350);
 
@@ -605,6 +666,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
       harness.getController(),
       'Add task Order fresh mozzarella high priority',
     );
+
     expect(taskTurn.reply).toContain('Order fresh mozzarella');
     expect(harness.getState().tasks[0]?.priority).toBe('high');
 
@@ -612,6 +674,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
       harness.getController(),
       'Move Order fresh mozzarella to in progress',
     );
+
     expect(moveTurn.reply).toContain('In Progress');
     expect(harness.getState().tasks[0]?.status).toBe('in_progress');
 
@@ -656,6 +719,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
       harness.getController(),
       'Restock 15 Grilled Chicken Bowls',
     );
+
     expect(restockTurn.reply).toContain('+15 bowls');
     expect(harness.getState().items.find((i) => i.id === 'i1')?.quantity).toBe(35);
 
@@ -663,6 +727,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
       harness.getController(),
       'Show history of Grilled Chicken Bowl',
     );
+
     expect(historyTurn.reply).toContain('35 bowls');
     expect(historyTurn.reply).toContain('+15 bowls active restocked');
     expect(harness.getController().inventory.historyModalItemId).toBe('i1');
@@ -671,6 +736,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
       harness.getController(),
       'Reset restock for Grilled Chicken Bowl',
     );
+
     expect(resetTurn.reply).toContain('-15 bowls');
     expect(harness.getState().items.find((i) => i.id === 'i1')?.quantity).toBe(20);
 
@@ -678,6 +744,7 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
       harness.getController(),
       'Delete Iced Matcha Latte from inventory',
     );
+
     expect(askDelete.reply).toContain('Please confirm deleting');
     expect(harness.getState().items.some((i) => i.id === 'i3')).toBe(true);
 

@@ -21,10 +21,13 @@ function averageCents(revenueCents: number, orders: number): number {
 function buildStats({ current, previous }: DashboardMetrics): Stat[] {
   const currentAverage = averageCents(current.revenueCents, current.orders);
   const previousAverage = averageCents(previous.revenueCents, previous.orders);
+
   const stat = (icon: Stat['icon'], label: string, value: string, now: number, before: number): Stat => {
     const delta = describeDelta(now, before);
+
     return { icon, label, value, delta: delta.label, deltaColor: delta.color };
   };
+
   return [
     stat(RevenueIcon, 'Revenue', formatMoneyWhole(current.revenueCents), current.revenueCents, previous.revenueCents),
     stat(ReceiptIcon, 'Orders', formatCount(current.orders), current.orders, previous.orders),
@@ -49,7 +52,9 @@ export function DashboardPage() {
       }),
     [dashboardTimeframe, recordedSales, refundedSaleIds, items],
   );
+
   const stats = useMemo(() => buildStats(data.metrics), [data.metrics]);
+
   const chartData = useMemo(
     () => data.categories.map((row) => ({ label: row.category, current: row.currentCents, previous: row.previousCents })),
     [data.categories],

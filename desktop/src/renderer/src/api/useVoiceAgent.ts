@@ -65,6 +65,7 @@ export function useVoiceAgentSettings(): UseVoiceAgentSettingsResult {
   const refreshSettings = useCallback(async (): Promise<void> => {
     try {
       const res = await voiceDesktopClient.getSettings();
+
       if (res.ok) {
         setSettings(res.data);
         setLoadError(null);
@@ -90,6 +91,7 @@ export function useVoiceAgentSettings(): UseVoiceAgentSettingsResult {
       .getSettings()
       .then((res) => {
         if (!active) return;
+
         if (res.ok) {
           setSettings(res.data);
           setLoadError(null);
@@ -100,15 +102,18 @@ export function useVoiceAgentSettings(): UseVoiceAgentSettingsResult {
             reason: res.error.message,
           });
         }
+
         setIsLoading(false);
       })
-      .catch((err: unknown) => {
-        logger.error('Failed to load initial voice settings', describeError(err));
+      .catch((cause: unknown) => {
+        logger.error('Failed to load initial voice settings', describeError(cause));
+
         if (active) {
-          setLoadError(err instanceof Error ? err.message : 'Unable to load voice settings');
+          setLoadError(cause instanceof Error ? cause.message : 'Unable to load voice settings');
           setIsLoading(false);
         }
       });
+
     return () => {
       active = false;
     };
@@ -117,6 +122,7 @@ export function useVoiceAgentSettings(): UseVoiceAgentSettingsResult {
   const saveSettings = useCallback(
     async (input: SaveVoiceAgentSettingsInput): Promise<Result<VoiceAgentSettings>> => {
       const res = await voiceDesktopClient.saveSettings(input);
+
       if (res.ok) {
         setSettings(res.data);
       } else {
@@ -125,6 +131,7 @@ export function useVoiceAgentSettings(): UseVoiceAgentSettingsResult {
           reason: res.error.message,
         });
       }
+
       return res;
     },
     [],

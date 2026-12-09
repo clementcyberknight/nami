@@ -30,7 +30,9 @@ function buildManagedModelHistory(input: AgentRunChatInput): ModelMessage[] {
       role: turn.role,
       content: turn.content,
     }));
+
   rawHistory.push({ role: 'user', content: input.prompt });
+
   return compactConversationMessages(rawHistory);
 }
 
@@ -76,6 +78,7 @@ export async function runPersonalAgentTurn(params: {
 
   // Keep owner & business node synced in ./data/memory.rl
   const currentBriefing = relateMemory.getBriefing();
+
   if (
     input.snapshot.businessName.trim() !== '' &&
     (currentBriefing.businessName !== input.snapshot.businessName ||
@@ -97,12 +100,21 @@ export async function runPersonalAgentTurn(params: {
         hadExplicitMemoryWrite = true;
         memoryMutatedSinceLastStep = true;
       }
-      emit({
-        kind: 'tool_step',
-        requestId,
-        step,
-        ...(badge !== undefined ? { badge } : {}),
-      });
+
+      emit(
+        badge !== undefined
+          ? {
+              kind: 'tool_step',
+              requestId,
+              step,
+              badge,
+            }
+          : {
+              kind: 'tool_step',
+              requestId,
+              step,
+            },
+      );
     },
     onUiAction: (action) => {
       emit({ kind: 'ui_action', requestId, action });
@@ -121,6 +133,7 @@ export async function runPersonalAgentTurn(params: {
         input.history,
         relateMemory,
       );
+
       if (abortSignal.aborted) return;
 
       const autoMem = await ingestConversationTurnMemory({
@@ -132,12 +145,14 @@ export async function runPersonalAgentTurn(params: {
         businessName: input.snapshot.businessName,
         hadExplicitMemoryToolCall: hadExplicitMemoryWrite,
       });
+
       const persistedCount =
         autoMem.matchedFacts.length +
         autoMem.matchedGuests.length +
         autoMem.matchedSuppliers.length +
         autoMem.matchedNotes.length +
         autoMem.matchedReminders.length;
+
       emitAutoMemoryStepIfSaved(requestId, emit, persistedCount, autoMem.summary);
 
       emit({ kind: 'text_delta', requestId, delta: reply });
@@ -150,6 +165,7 @@ export async function runPersonalAgentTurn(params: {
         message: err instanceof Error ? err.message : 'Agent request failed.',
       });
     }
+
     return;
   }
 
@@ -166,20 +182,29 @@ export async function runPersonalAgentTurn(params: {
     stopWhen: isStepCount(6),
     prepareStep: ({ stepNumber, messages: stepMessages }) => {
       const compacted = compactStepMessagesIfNeeded(stepMessages);
+
       if (stepNumber > 0 && memoryMutatedSinceLastStep) {
         memoryMutatedSinceLastStep = false;
+
         const refreshedInstructions = buildPersonalAgentSystemPrompt(
           input.snapshot,
           relateMemory.getBriefing(),
         );
-        return {
-          instructions: refreshedInstructions,
-          ...(compacted !== undefined ? { messages: compacted } : {}),
-        };
+
+        if (compacted !== undefined) {
+          return {
+            instructions: refreshedInstructions,
+            messages: compacted,
+          };
+        }
+
+        return { instructions: refreshedInstructions };
       }
+
       if (compacted !== undefined) {
         return { messages: compacted };
       }
+
       return {};
     },
   });
@@ -193,6 +218,7 @@ export async function runPersonalAgentTurn(params: {
 
     for await (const part of result.stream) {
       if (abortSignal.aborted) return;
+
       if (part.type === 'text-delta') {
         accumulatedText += part.text;
         emit({ kind: 'text_delta', requestId, delta: part.text });
@@ -205,6 +231,7 @@ export async function runPersonalAgentTurn(params: {
     }
 
     if (abortSignal.aborted) return;
+
     if (accumulatedText.trim() === '') {
       accumulatedText = 'Done.';
       emit({ kind: 'text_delta', requestId, delta: accumulatedText });
@@ -220,12 +247,14 @@ export async function runPersonalAgentTurn(params: {
       businessName: input.snapshot.businessName,
       hadExplicitMemoryToolCall: hadExplicitMemoryWrite,
     });
+
     const persistedCount =
       autoMem.matchedFacts.length +
       autoMem.matchedGuests.length +
       autoMem.matchedSuppliers.length +
       autoMem.matchedNotes.length +
       autoMem.matchedReminders.length;
+
     emitAutoMemoryStepIfSaved(requestId, emit, persistedCount, autoMem.summary);
 
     emit({ kind: 'turn_completed', requestId, fullText: accumulatedText });
@@ -245,6 +274,7 @@ export async function runPersonalAgentTurn(params: {
         input.history,
         relateMemory,
       );
+
       const autoMem = await ingestConversationTurnMemory({
         relateMemory,
         source: 'chat',
@@ -254,16 +284,19 @@ export async function runPersonalAgentTurn(params: {
         businessName: input.snapshot.businessName,
         hadExplicitMemoryToolCall: hadExplicitMemoryWrite,
       });
+
       const persistedCount =
         autoMem.matchedFacts.length +
         autoMem.matchedGuests.length +
         autoMem.matchedSuppliers.length +
         autoMem.matchedNotes.length +
         autoMem.matchedReminders.length;
+
       emitAutoMemoryStepIfSaved(requestId, emit, persistedCount, autoMem.summary);
 
       emit({ kind: 'text_delta', requestId, delta: fallbackReply });
       emit({ kind: 'turn_completed', requestId, fullText: fallbackReply });
+
       return;
     }
 

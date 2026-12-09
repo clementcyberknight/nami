@@ -9,6 +9,7 @@ export const SINGLE_PAYMENT_METHODS: readonly SinglePaymentMethod[] = [
 ];
 
 export const POS_PAYMENT_METHODS = ['cash', 'transfer', 'card', 'store_credit', 'split'] as const;
+
 export type PosPaymentMethod = (typeof POS_PAYMENT_METHODS)[number];
 
 export type { SinglePaymentMethod, SplitPaymentBreakdown };

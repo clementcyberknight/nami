@@ -15,6 +15,7 @@ export function ThinkingStepsCard({ steps, reasoning, isStreaming }: ThinkingSte
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
 
   const hasReasoning = reasoning !== undefined && reasoning.trim() !== '';
+
   if (steps.length === 0 && !hasReasoning && !isStreaming) {
     return null;
   }
@@ -22,11 +23,13 @@ export function ThinkingStepsCard({ steps, reasoning, isStreaming }: ThinkingSte
   const toggleStep = (id: string): void => {
     setExpandedIds((prev) => {
       const next = new Set(prev);
+
       if (next.has(id)) {
         next.delete(id);
       } else {
         next.add(id);
       }
+
       return next;
     });
   };
@@ -67,6 +70,7 @@ export function ThinkingStepsCard({ steps, reasoning, isStreaming }: ThinkingSte
             const hasDetails =
               (step.summary !== undefined && step.summary !== '') ||
               (step.details !== undefined && step.details.length > 0);
+
             const isStepExpanded = expandedIds.has(step.toolCallId);
             const isDone = step.state === 'result';
             const showConnector = index < steps.length - 1 || hasReasoning || !isStreaming;

@@ -1,4 +1,5 @@
 import { useState, type SubmitEvent } from 'react';
+import { stringSchema } from '@pos/shared/json';
 import { parseMajorToMinor } from '@pos/shared/money';
 import { Button } from '@/components/base/buttons/button';
 import { FileUpload } from '@/components/base/file-upload/file-upload';
@@ -43,6 +44,7 @@ interface FieldErrors {
 /** Parses a non-negative whole number; returns null when invalid. */
 function parseCount(text: string): number | null {
   if (!/^\d+$/.test(text.trim())) return null;
+
   return Number(text.trim());
 }
 
@@ -50,15 +52,19 @@ function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result);
+      const parsed = stringSchema.safeParse(reader.result);
+
+      if (parsed.success) {
+        resolve(parsed.data);
       } else {
         reject(new Error('Could not read image file'));
       }
     };
+
     reader.onerror = () => {
       reject(new Error('Could not read image file'));
     };
+
     reader.readAsDataURL(file);
   });
 }
@@ -101,10 +107,15 @@ function AddItemForm({ onAdd }: { readonly onAdd: (item: NewInventoryItem) => vo
     const next: FieldErrors = {};
 
     if (name.trim() === '') next.name = 'Enter the product name';
+
     if (category.trim() === '') next.category = 'Enter a category';
+
     if (priceCents === null || priceCents <= 0) next.price = 'Enter a valid price, e.g. 12.50';
+
     if (quantityValue === null) next.quantity = 'Enter a whole number';
+
     if (unit.trim() === '') next.unit = 'Enter a unit, e.g. pcs';
+
     if (reorderValue === null) next.reorderLevel = 'Enter a whole number';
 
     if (
@@ -114,6 +125,7 @@ function AddItemForm({ onAdd }: { readonly onAdd: (item: NewInventoryItem) => vo
       reorderValue === null
     ) {
       setErrors(next);
+
       return;
     }
 

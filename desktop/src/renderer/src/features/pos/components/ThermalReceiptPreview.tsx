@@ -24,7 +24,9 @@ const CHANNEL_LABELS: Readonly<Record<SinglePaymentMethod, string>> = {
 
 function formatReceiptDateTime(iso: string): string {
   const parsed = new Date(iso);
+
   if (Number.isNaN(parsed.getTime())) return iso;
+
   return parsed.toLocaleString('en-US', {
     month: 'short',
     day: 'numeric',
@@ -129,7 +131,9 @@ export function ThermalReceiptPreview({ receipt }: ThermalReceiptPreviewProps) {
           receipt.splitBreakdown !== null &&
           SINGLE_PAYMENT_METHODS.map((channel) => {
             const cents = receipt.splitBreakdown?.[channel] ?? 0;
+
             if (cents <= 0) return null;
+
             return (
               <div key={channel} className="flex items-center justify-between ps-2">
                 <span>• {CHANNEL_LABELS[channel]}</span>
