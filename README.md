@@ -2,6 +2,22 @@
 
 Hands-free voice & AI chat POS desktop application for independent retail shops, grocery mini-markets, and convenience stores that pairs exact integer-cent checkout, SKU/barcode scanning, inventory restock ledgers, and 80mm thermal receipts with an embedded **Relate by Neo4j** (`./data/memory.rl`) knowledge graph so Maya remembers critical context about the owner, store policies, distributors, shift handoffs, and regular shopper preferences across shifts—and proactively speaks reminders out loud when they come due without anyone needing to click the screen.
 
+## App Preview
+
+![Maya POS & Customer Checkout](desktop/public/maya%20pos.png)
+
+| AI Chat & Relate Memory | Live Dashboard |
+| --- | --- |
+| ![Maya Chat](desktop/public/maya%20chat.png) | ![Maya Dashboard](desktop/public/maya%20dashboard%20.png) |
+
+| Inventory & SKU/Barcode Tracking | Sales, Customer & Cashier Ledger |
+| --- | --- |
+| ![Maya Inventory](desktop/public/maya%20inventory%20.png) | ![Maya Sales](desktop/public/maya%20sale.png) |
+
+| Shift Tasks Board |
+| --- |
+| ![Maya Tasks Board](desktop/public/maya%20tax%20manager%20.png) |
+
 ---
 
 ## Use case
