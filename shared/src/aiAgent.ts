@@ -6,7 +6,7 @@ import {
   proactiveReminderEventSchema,
 } from './memory.ts';
 
-export const AI_PROVIDER_IDS = ['auto', 'ollama', 'deepseek', 'openai', 'local'] as const;
+export const AI_PROVIDER_IDS = ['auto', 'ollama', 'deepseek', 'openai'] as const;
 
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number];
 
@@ -43,12 +43,6 @@ export const AI_MODEL_OPTIONS: readonly AiModelOption[] = [
     name: 'OpenAI GPT-4o Mini',
     subtitle: 'AI SDK · gpt-4o-mini',
     defaultModel: 'gpt-4o-mini',
-  },
-  {
-    id: 'local',
-    name: 'Nami Instant',
-    subtitle: 'Zero-latency built-in deterministic tools',
-    defaultModel: 'instant',
   },
 ];
 

@@ -2,7 +2,6 @@ import { ToolLoopAgent, isStepCount, smoothStream, type ModelMessage } from 'ai'
 import type { AgentChatStreamEvent, AgentRunChatInput } from '@pos/shared/aiAgent';
 import { createCoreLogger, describeCoreError } from '../logger';
 import type { RelateMemoryClient } from '../memory/relateClient';
-import { runInstantAgentFallback } from './instantFallback';
 import {
   compactConversationMessages,
   compactStepMessagesIfNeeded,
@@ -122,52 +121,18 @@ export async function runPersonalAgentTurn(params: {
   };
 
   const selected = await resolveLanguageModel(config, input.providerOverride);
-  emit({ kind: 'turn_started', requestId, providerUsed: selected.label });
 
-  if (selected.kind === 'instant_fallback') {
-    try {
-      const reply = await runInstantAgentFallback(
-        input.prompt,
-        input.snapshot,
-        hooks,
-        input.history,
-        relateMemory,
-      );
-
-      if (abortSignal.aborted) return;
-
-      const autoMem = await ingestConversationTurnMemory({
-        relateMemory,
-        source: 'chat',
-        userText: input.prompt,
-        assistantText: reply,
-        ownerName: input.snapshot.ownerName,
-        businessName: input.snapshot.businessName,
-        hadExplicitMemoryToolCall: hadExplicitMemoryWrite,
-      });
-
-      const persistedCount =
-        autoMem.matchedFacts.length +
-        autoMem.matchedGuests.length +
-        autoMem.matchedSuppliers.length +
-        autoMem.matchedNotes.length +
-        autoMem.matchedReminders.length;
-
-      emitAutoMemoryStepIfSaved(requestId, emit, persistedCount, autoMem.summary);
-
-      emit({ kind: 'text_delta', requestId, delta: reply });
-      emit({ kind: 'turn_completed', requestId, fullText: reply });
-    } catch (err: unknown) {
-      logger.error('Instant agent fallback failed', { requestId, ...describeCoreError(err) });
-      emit({
-        kind: 'turn_error',
-        requestId,
-        message: err instanceof Error ? err.message : 'Agent request failed.',
-      });
-    }
+  if (selected.kind === 'unconfigured') {
+    emit({
+      kind: 'turn_error',
+      requestId,
+      message: selected.message,
+    });
 
     return;
   }
+
+  emit({ kind: 'turn_started', requestId, providerUsed: selected.label });
 
   const initialBriefing = relateMemory.getBriefing();
   const tools = createPersonalAgentTools(input.snapshot, hooks, relateMemory);
@@ -260,45 +225,11 @@ export async function runPersonalAgentTurn(params: {
     emit({ kind: 'turn_completed', requestId, fullText: accumulatedText });
   } catch (err: unknown) {
     if (abortSignal.aborted) return;
-    logger.warn('AI SDK ToolLoopAgent stream failed; falling back to built-in engine', {
+    logger.warn('AI SDK ToolLoopAgent stream failed', {
       requestId,
       provider: selected.label,
       ...describeCoreError(err),
     });
-
-    if (accumulatedText.trim() === '') {
-      const fallbackReply = await runInstantAgentFallback(
-        input.prompt,
-        input.snapshot,
-        hooks,
-        input.history,
-        relateMemory,
-      );
-
-      const autoMem = await ingestConversationTurnMemory({
-        relateMemory,
-        source: 'chat',
-        userText: input.prompt,
-        assistantText: fallbackReply,
-        ownerName: input.snapshot.ownerName,
-        businessName: input.snapshot.businessName,
-        hadExplicitMemoryToolCall: hadExplicitMemoryWrite,
-      });
-
-      const persistedCount =
-        autoMem.matchedFacts.length +
-        autoMem.matchedGuests.length +
-        autoMem.matchedSuppliers.length +
-        autoMem.matchedNotes.length +
-        autoMem.matchedReminders.length;
-
-      emitAutoMemoryStepIfSaved(requestId, emit, persistedCount, autoMem.summary);
-
-      emit({ kind: 'text_delta', requestId, delta: fallbackReply });
-      emit({ kind: 'turn_completed', requestId, fullText: fallbackReply });
-
-      return;
-    }
 
     emit({
       kind: 'turn_error',
