@@ -108,7 +108,7 @@ function PromptComposer({
       >
         <div className="flex flex-col gap-1.5 px-3.5 pt-3 pb-2.5">
           <TextField
-            aria-label="Ask Maya"
+            aria-label="Ask Nami"
             value={draft}
             onChange={onChangeDraft}
             className="w-full"
@@ -117,7 +117,7 @@ function PromptComposer({
               rows={2}
               autoResize
               maxRows={6}
-              placeholder="Ask Maya anything about your store, sales, charts, POS, inventory, or tasks…"
+              placeholder="Ask Nami anything about your store, sales, charts, POS, inventory, or tasks…"
               onKeyDown={onKeyDown}
               fieldClassName="bg-transparent ring-0 hover:ring-0 focus-within:ring-0 p-0.5"
             />
@@ -349,7 +349,7 @@ export function ChatPage() {
               Hi {firstName}
             </h2>
             <p className="text-headline-regular text-text-secondary">
-              I&apos;m Maya. I&apos;ll help you manage {businessName} across POS, sales,
+              I&apos;m Nami. I&apos;ll help you manage {businessName} across POS, sales,
               inventory, charts, and shift tasks. Let me know what you need.
             </p>
           </div>
@@ -433,7 +433,7 @@ export function ChatPage() {
           />
 
           <p className="text-center text-caption-2-regular text-text-tertiary">
-            Maya can make mistakes. Verify critical store numbers.
+            Nami can make mistakes. Verify critical store numbers.
           </p>
         </div>
       </div>

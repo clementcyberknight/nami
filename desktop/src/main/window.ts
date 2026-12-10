@@ -15,7 +15,7 @@ export function createMainWindow({ url, logger }: MainWindowOptions): BrowserWin
     minWidth: 960,
     minHeight: 600,
     show: false,
-    title: 'Maya',
+    title: 'Nami',
     icon: join(__dirname, '../../resources/icon.png'),
     backgroundColor: '#FFFFFF',
     autoHideMenuBar: true,

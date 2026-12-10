@@ -22,7 +22,7 @@ export interface AiModelOption {
 export const AI_MODEL_OPTIONS: readonly AiModelOption[] = [
   {
     id: 'auto',
-    name: 'Maya',
+    name: 'Nami',
     subtitle: 'AI SDK (Auto-selects configured model)',
     defaultModel: 'auto',
   },
@@ -46,7 +46,7 @@ export const AI_MODEL_OPTIONS: readonly AiModelOption[] = [
   },
   {
     id: 'local',
-    name: 'Maya Instant',
+    name: 'Nami Instant',
     subtitle: 'Zero-latency built-in deterministic tools',
     defaultModel: 'instant',
   },

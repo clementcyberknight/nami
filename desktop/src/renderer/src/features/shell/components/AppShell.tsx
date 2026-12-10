@@ -93,7 +93,7 @@ function AppShellWorkspace() {
   return (
     <div className="flex h-screen w-full bg-background-full">
       <DashboardSidebar
-        title="Maya"
+        title="Nami"
         items={NAV_ITEMS}
         section={{
           title: 'Chat history',

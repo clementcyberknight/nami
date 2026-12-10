@@ -93,7 +93,7 @@ export async function resolveLanguageModel(
   const choice = override ?? config.preferredProvider;
 
   if (choice === 'local') {
-    return { kind: 'instant_fallback', label: 'Maya Instant Engine' };
+    return { kind: 'instant_fallback', label: 'Nami Instant Engine' };
   }
 
   if (choice === 'deepseek') {
@@ -101,7 +101,7 @@ export async function resolveLanguageModel(
       return buildDeepseekModel(config.deepseekApiKey, config.deepseekModel);
     }
 
-    return { kind: 'instant_fallback', label: 'Maya Instant Engine (DeepSeek key unset)' };
+    return { kind: 'instant_fallback', label: 'Nami Instant Engine (DeepSeek key unset)' };
   }
 
   if (choice === 'openai') {
@@ -109,7 +109,7 @@ export async function resolveLanguageModel(
       return buildOpenaiModel(config.openaiApiKey, config.openaiModel);
     }
 
-    return { kind: 'instant_fallback', label: 'Maya Instant Engine (OpenAI key unset)' };
+    return { kind: 'instant_fallback', label: 'Nami Instant Engine (OpenAI key unset)' };
   }
 
   if (choice === 'ollama') {
@@ -117,7 +117,7 @@ export async function resolveLanguageModel(
       return buildOllamaModel(config.ollamaBaseUrl, config.ollamaModel);
     }
 
-    return { kind: 'instant_fallback', label: 'Maya Instant Engine (Ollama offline)' };
+    return { kind: 'instant_fallback', label: 'Nami Instant Engine (Ollama offline)' };
   }
 
   // 'auto': DeepSeek -> OpenAI -> Local Ollama -> Instant Engine
@@ -133,5 +133,5 @@ export async function resolveLanguageModel(
     return buildOllamaModel(config.ollamaBaseUrl, config.ollamaModel);
   }
 
-  return { kind: 'instant_fallback', label: 'Maya Instant Engine' };
+  return { kind: 'instant_fallback', label: 'Nami Instant Engine' };
 }

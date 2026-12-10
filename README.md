@@ -1,49 +1,49 @@
-# Maya — Connected Voice POS & Shift Co-Pilot for Retail & Mini-Markets
+# Nami — Connected Voice POS & Shift Co-Pilot for Retail & Mini-Markets
 
-Hands-free voice & AI chat POS desktop application for independent retail shops, grocery mini-markets, and convenience stores that pairs exact integer-cent checkout, SKU/barcode scanning, inventory restock ledgers, and 80mm thermal receipts with an embedded **Relate by Neo4j** (`./data/memory.rl`) knowledge graph so Maya remembers critical context about the owner, store policies, distributors, shift handoffs, and regular shopper preferences across shifts—and proactively speaks reminders out loud when they come due without anyone needing to click the screen.
+Hands-free voice & AI chat POS desktop application for independent retail shops, grocery mini-markets, and convenience stores that pairs exact integer-cent checkout, SKU/barcode scanning, inventory restock ledgers, and 80mm thermal receipts with an embedded **Relate by Neo4j** (`./data/memory.rl`) knowledge graph so Nami remembers critical context about the owner, store policies, distributors, shift handoffs, and regular shopper preferences across shifts—and proactively speaks reminders out loud when they come due without anyone needing to click the screen.
 
 ## App Preview
 
-![Maya POS & Customer Checkout](desktop/public/maya%20pos.png)
+![Nami POS & Customer Checkout](desktop/public/maya%20pos.png)
 
 | AI Chat & Relate Memory | Live Dashboard |
 | --- | --- |
-| ![Maya Chat](desktop/public/maya%20chat.png) | ![Maya Dashboard](desktop/public/maya%20dashboard%20.png) |
+| ![Nami Chat](desktop/public/maya%20chat.png) | ![Nami Dashboard](desktop/public/maya%20dashboard%20.png) |
 
 | Inventory & SKU/Barcode Tracking | Sales, Customer & Cashier Ledger |
 | --- | --- |
-| ![Maya Inventory](desktop/public/maya%20inventory%20.png) | ![Maya Sales](desktop/public/maya%20sale.png) |
+| ![Nami Inventory](desktop/public/maya%20inventory%20.png) | ![Nami Sales](desktop/public/maya%20sale.png) |
 
 | Shift Tasks Board |
 | --- |
-| ![Maya Tasks Board](desktop/public/maya%20tax%20manager%20.png) |
+| ![Nami Tasks Board](desktop/public/maya%20tax%20manager%20.png) |
 
 ---
 
 ## Use case
 
-> **Think of Maya’s memory like replacing every loose sticky note around the cash register with a smart manager’s notebook that connects the dots automatically.**
+> **Think of Nami’s memory like replacing every loose sticky note around the cash register with a smart manager’s notebook that connects the dots automatically.**
 
 In a normal POS system, the computer only remembers **receipts and numbers** (what sold and for how much). Everything else—distributor shortages, warm dairy coolers, regular shopper preferences, or how you like your closing report—gets lost whenever shifts change.
 
 Running a busy independent retail store or mini-market generates two completely different kinds of operational state:
 
 1. **Hard transactional numbers** — POS orders, barcode/SKU scans, split payments (`Cash`, `Transfer`, `Card`, `Store Credit`), basis-point sales tax, stock deductions, restocks, and refunds.
-2. **Connected institutional memory** — *Why did we switch dairy distributors last week, and when did it take effect versus when was Maya told? Which morning shipment was shorted by one case and triggered tomorrow's $38 credit reminder? What preferences or store credit does Sarah Jenkins have before we ring up her basket?*
+2. **Connected institutional memory** — *Why did we switch dairy distributors last week, and when did it take effect versus when was Nami told? Which morning shipment was shorted by one case and triggered tomorrow's $38 credit reminder? What preferences or store credit does Sarah Jenkins have before we ring up her basket?*
 
-### How Maya Manages Notes & Relationships (In Plain Manager Terms)
+### How Nami Manages Notes & Relationships (In Plain Manager Terms)
 
 - **People, Distributors, and Shift Notes Linked Together**:
-  When your store manager tells Maya (by voice or chat): *"Metro Beverage Distributors shorted us one case of cold brew—remind us tomorrow at 9 AM to check for the $38 credit"*, Maya doesn't dump text into a flat log. It connects:
-  **Store Manager** → *logged* → **Delivery Shortage Note** → *mentions* → **Metro Beverage Distributors** → *triggers* → **9 AM Credit Reminder** → *assigned to* → **Owner**, linked back to the exact spoken or typed **Episode** where Maya learned it.
+  When your store manager tells Nami (by voice or chat): *"Metro Beverage Distributors shorted us one case of cold brew—remind us tomorrow at 9 AM to check for the $38 credit"*, Nami doesn't dump text into a flat log. It connects:
+  **Store Manager** → *logged* → **Delivery Shortage Note** → *mentions* → **Metro Beverage Distributors** → *triggers* → **9 AM Credit Reminder** → *assigned to* → **Owner**, linked back to the exact spoken or typed **Episode** where Nami learned it.
 - **Updating Store Rules Without Losing History ("What Was True vs. What Was Believed")**:
-  Retail stores change distributors, return policies, and shelf restock targets constantly. When you tell Maya *"From now on our primary dairy distributor is Ridgecrest Farms on Mondays at 7 AM"*, Maya closes the old rule on **two time axes** (*valid time* in the real world and *record time* when Maya learned it) and links the new rule via `[:SUPERSEDES]`. Maya always follows today's active rule while preserving full historical auditability.
+  Retail stores change distributors, return policies, and shelf restock targets constantly. When you tell Nami *"From now on our primary dairy distributor is Ridgecrest Farms on Mondays at 7 AM"*, Nami closes the old rule on **two time axes** (*valid time* in the real world and *record time* when Nami learned it) and links the new rule via `[:SUPERSEDES]`. Nami always follows today's active rule while preserving full historical auditability.
 - **Regular Shopper Memory at the Register**:
-  If staff mention *"Sarah Jenkins"* while ringing up a basket, Maya traverses her `:Guest` profile before payment to surface **bagging/allergy notes**, **favorite SKUs**, and **pending store-credit recovery**.
+  If staff mention *"Sarah Jenkins"* while ringing up a basket, Nami traverses her `:Guest` profile before payment to surface **bagging/allergy notes**, **favorite SKUs**, and **pending store-credit recovery**.
 - **Automatic Background Memory Capture (Zero "Save Note" Button)**:
-  Whether you type in **Chat** or speak to the **Voice Orb**, Maya's **Vercel AI SDK 7 `ToolLoopAgent` & Memory Manager** ([desktop/src/core/ai/memoryManager.ts](desktop/src/core/ai/memoryManager.ts)) automatically ignores routine POS chatter (*"Go to POS"*, *"Print receipt"*) while extracting durable owner preferences, supplier switches, VIP shopper notes, shift warnings, and reminders into `./data/memory.rl`. Long shift threads are compacted cleanly with AI SDK `pruneMessages`, `splitMessages`, and `createSummaryMessage`.
+  Whether you type in **Chat** or speak to the **Voice Orb**, Nami's **Vercel AI SDK 7 `ToolLoopAgent` & Memory Manager** ([desktop/src/core/ai/memoryManager.ts](desktop/src/core/ai/memoryManager.ts)) automatically ignores routine POS chatter (*"Go to POS"*, *"Print receipt"*) while extracting durable owner preferences, supplier switches, VIP shopper notes, shift warnings, and reminders into `./data/memory.rl`. Long shift threads are compacted cleanly with AI SDK `pruneMessages`, `splitMessages`, and `createSummaryMessage`.
 - **Hands-Free Proactive Spoken Reminders (Zero Click Required)**:
-  When a timed `:Reminder` in `./data/memory.rl` reaches its `dueAt` timestamp (*"Remind me in 15 seconds to check the cooler"* or *"Remind me at 9:00 PM to swap the cooler gasket"*), Maya's core watcher claims the due reminder atomically in Relate, animates the floating Voice Orb into its speaking pose, plays a soft attention chime, and **speaks out loud automatically without the manager clicking the orb**:
+  When a timed `:Reminder` in `./data/memory.rl` reaches its `dueAt` timestamp (*"Remind me in 15 seconds to check the cooler"* or *"Remind me at 9:00 PM to swap the cooler gasket"*), Nami's core watcher claims the due reminder atomically in Relate, animates the floating Voice Orb into its speaking pose, plays a soft attention chime, and **speaks out loud automatically without the manager clicking the orb**:
   > *"Hey, not to scare you, but you said I should remind you about something: Swap dairy display cooler #2 silicone door strip after closing tonight."*
 
 ---
@@ -52,7 +52,7 @@ Running a busy independent retail store or mini-market generates two completely 
 
 - **Mode**: **single file** (`./data/memory.rl`)
 - **Why this mode**:
-  - Maya is a 100% local-first Electron desktop application where one dedicated `core` `utilityProcess` ([desktop/src/core/memory/relateClient.ts](desktop/src/core/memory/relateClient.ts)) owns all graph reads and writes through a serialized single-writer async queue, `conn.setStatementTimeout(5_000)` (ADR-0692), typed `RelateError.retryable` conflict handling (ADR-0745), and explicit `begin()` / `commit()` + `db.checkpoint()` durability.
+  - Nami is a 100% local-first Electron desktop application where one dedicated `core` `utilityProcess` ([desktop/src/core/memory/relateClient.ts](desktop/src/core/memory/relateClient.ts)) owns all graph reads and writes through a serialized single-writer async queue, `conn.setStatementTimeout(5_000)` (ADR-0692), typed `RelateError.retryable` conflict handling (ADR-0745), and explicit `begin()` / `commit()` + `db.checkpoint()` durability.
   - Packing WAL + snapshot into one portable `.rl` bundle makes backups, first-launch seeding, and hackathon judge inspection effortless (`./data/memory.rl` is committed directly in this repository) with zero server daemon or Docker setup.
 - **What the graph models** (built directly on the official `relatedb.ai` [Model Agent Memory](https://relatedb.ai/docs/guides/agents/model-agent-memory/), [Bi-Temporal Facts](https://relatedb.ai/skills/relate-agent-memory/references/bitemporal.md), and [Tool-Call Provenance](https://relatedb.ai/skills/relate-agent-memory/references/provenance.md) standards):
 
@@ -76,7 +76,7 @@ flowchart LR
 
 - **Multi-Label `:Entity` Graph + Uniqueness & `NODE KEY` Constraints**:
   - `:Entity` (`entityKey` unique) — shared entity identity across `:Business`, `:Staff`, `:Topic`, `:Supplier`, and `:Guest`
-  - `:Episode` (`id` unique) — every voice turn, chat turn, or tool call where Maya learned a fact, note, or reminder (`(:Fact)-[:FROM]->(:Episode)-[:MENTIONS]->(:Entity)`)
+  - `:Episode` (`id` unique) — every voice turn, chat turn, or tool call where Nami learned a fact, note, or reminder (`(:Fact)-[:FROM]->(:Episode)-[:MENTIONS]->(:Entity)`)
   - `:Fact` (`id` unique, range index on `slot`) — bi-temporal slot-versioned statements (`validFrom`, `validTo`, `recordedAt`, `closedAt` as native Cypher `datetime(...)` values + 16-dim `FLOAT32` `vector(...)` embeddings)
   - `:Note` (`id` unique) & `:Reminder` (`id` unique, range index on `status`, typed `dueAt` & `spokenAt` `datetime(...)` timestamps for proactive speech)
   - `:Session` (`id` unique) & `:ToolCall` (`REQUIRE (c.session, c.seq) IS NODE KEY`) + `:HAS_CALL` relationship property type & non-null constraints (`REQUIRE h.ts IS :: INTEGER`, `REQUIRE h.ts IS NOT NULL`) recording atomic `[:TOUCHED]` provenance in the same transaction as every write
@@ -95,7 +95,7 @@ flowchart LR
 - *(Optional, for CLI inspection)* **Relate CLI v1.6.0+**:
   - macOS / Linux: `curl -sSfL https://relatedb.ai/install.sh | bash`
   - Windows (PowerShell): `irm https://relatedb.ai/install.ps1 | iex`
-- *(Optional)* Local **Ollama** (`127.0.0.1:11434`), **DeepSeek** / **OpenAI** key (for cloud AI SDK streaming), or **Zoom AI Services** `ZOOM_API_KEY` (for live bidirectional 16 kHz PCM voice). **Maya boots, speaks proactive reminders out loud, and runs every POS, chart, inventory, and Relate Cypher memory tool 100% offline out of the box with zero API keys.**
+- *(Optional)* Local **Ollama** (`127.0.0.1:11434`), **DeepSeek** / **OpenAI** key (for cloud AI SDK streaming), or **Zoom AI Services** `ZOOM_API_KEY` (for live bidirectional 16 kHz PCM voice). **Nami boots, speaks proactive reminders out loud, and runs every POS, chart, inventory, and Relate Cypher memory tool 100% offline out of the box with zero API keys.**
 
 ### Install & Launch
 
@@ -106,11 +106,11 @@ npm install
 # 2. Verify or initialize the persistent Relate single-file store (./data/memory.rl)
 npm run seed
 
-# 3. Launch the Maya Electron desktop app
+# 3. Launch the Nami Electron desktop app
 npm run dev
 ```
 
-### Try Connected Memory & Hands-Free Spoken Reminders Inside Maya
+### Try Connected Memory & Hands-Free Spoken Reminders Inside Nami
 
 Open the **Chat** tab (or click the floating **Voice Orb**) and try:
 
@@ -136,7 +136,7 @@ relate info --database ./data/memory.rl
 relate query --database ./data/memory.rl --read-only \
   "MATCH (cur:Fact) WHERE cur.closedAt IS NULL OPTIONAL MATCH (cur)-[:FROM]->(ep:Episode) RETURN cur.slot AS slot, cur.text AS currentFact, toString(cur.validFrom) AS validFrom, ep.kind AS learnedVia, COLLECT { MATCH (cur)-[:SUPERSEDES]->{1,5}(old:Fact) RETURN old.text } AS supersededHistory LIMIT 15"
 
-# 3. Bi-temporal as-of audit: what was true on Dec 8 vs what Maya believed on Dec 8
+# 3. Bi-temporal as-of audit: what was true on Dec 8 vs what Nami believed on Dec 8
 relate query --database ./data/memory.rl --read-only \
   "MATCH (f:Fact {slot: 'supplier/primary-protein'}) WITH datetime('2026-12-08T12:00:00Z') AS t, collect(f) AS facts RETURN [x IN facts WHERE x.validFrom <= t AND (x.validTo IS NULL OR t < x.validTo) | x.text] AS trueOnDec8, [x IN facts WHERE x.recordedAt <= t AND (x.closedAt IS NULL OR t < x.closedAt) | x.text] AS believedOnDec8"
 

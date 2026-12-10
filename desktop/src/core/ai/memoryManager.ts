@@ -77,7 +77,7 @@ async function extractMemoriesWithAiSdkModel(
     output: Output.object({ schema: extractedMemoryBatchSchema }),
     temperature: 0,
     instructions: [
-      'You are Maya Memory Manager for a retail & mini-market Voice POS & Shift Co-Pilot backed by an embedded Relate by Neo4j graph (./data/memory.rl).',
+      'You are Nami Memory Manager for a retail & mini-market Voice POS & Shift Co-Pilot backed by an embedded Relate by Neo4j graph (./data/memory.rl).',
       'Inspect the latest user-agent turn and extract ONLY durable, high-value restaurant memories worth remembering across shifts:',
       '1. facts: owner preferences, business policies/rules, target margins/pars, supplier changes (use stable lowercase slot keys like "supplier/primary-protein" or "owner/closing-report-style" so updates create [:SUPERSEDES] chains).',
       '2. guests: named regulars/VIPs with allergies, seating/drink preferences, or service-recovery notes.',
@@ -88,9 +88,9 @@ async function extractMemoriesWithAiSdkModel(
     ].join('\n'),
     prompt: [
       `Channel: ${params.source}`,
-      `Business: ${params.businessName !== '' ? params.businessName : 'Maya Restaurant'} | Owner: ${params.ownerName !== '' ? params.ownerName : 'Owner'}`,
+      `Business: ${params.businessName !== '' ? params.businessName : 'Nami Market'} | Owner: ${params.ownerName !== '' ? params.ownerName : 'Owner'}`,
       `User said: ${params.userText}`,
-      `Maya replied: ${params.assistantText}`,
+      `Nami replied: ${params.assistantText}`,
     ].join('\n'),
   });
 
@@ -195,7 +195,7 @@ async function persistExtractedMemories(
         text: note.text,
         topic: note.topic,
         severity: note.severity,
-        shiftLabel: context.source === 'voice' ? 'Live Voice' : 'Maya Chat',
+        shiftLabel: context.source === 'voice' ? 'Live Voice' : 'Nami Chat',
         loggedBy: context.ownerName,
       });
 
@@ -259,7 +259,7 @@ export async function ingestConversationTurnMemory(
   const businessName = resolveNameWithFallback(
     params.businessName,
     currentBriefing.businessName,
-    'Maya Restaurant',
+    'Nami Market',
   );
 
   let activeModel: LanguageModel | null = params.modelOverride ?? null;

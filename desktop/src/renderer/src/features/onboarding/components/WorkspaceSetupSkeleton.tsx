@@ -11,14 +11,14 @@ export function WorkspaceSetupSkeleton({ businessName }: WorkspaceSetupSkeletonP
   return (
     <main
       aria-busy="true"
-      aria-label="Setting up Maya"
+      aria-label="Setting up Nami"
       className="flex min-h-screen w-full flex-col items-center justify-center bg-background-full px-6 py-10"
     >
       <section className="onboarding-stagger flex w-full max-w-[480px] flex-col gap-6">
         <div className="flex items-center gap-2.5">
           <MayaLogo />
           <span className="font-display text-title-3-semibold tracking-tight text-text-primary">
-            Maya
+            Nami
           </span>
         </div>
 

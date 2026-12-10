@@ -269,7 +269,7 @@ export function useChatAgentSession({
           });
           activeStreamRef.current = null;
           chatThreadsRef.current.updateMessage(userEntry.threadId, assistantEntry.messageId, {
-            content: `Could not reach Maya core: ${startRes.error.message}`,
+            content: `Could not reach Nami core: ${startRes.error.message}`,
           });
           setIsChatThinking(false);
           setThinkingLabel('Thinking');
@@ -278,7 +278,7 @@ export function useChatAgentSession({
         logger.error('Unexpected error dispatching AI SDK chat turn', describeError(err));
         activeStreamRef.current = null;
         chatThreadsRef.current.updateMessage(userEntry.threadId, assistantEntry.messageId, {
-          content: 'An unexpected error occurred while starting Maya.',
+          content: 'An unexpected error occurred while starting Nami.',
         });
         setIsChatThinking(false);
         setThinkingLabel('Thinking');

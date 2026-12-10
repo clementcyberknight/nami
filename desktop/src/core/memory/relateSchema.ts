@@ -163,7 +163,7 @@ function seedTopicsAndCoreEntities(runner: RelateSchemaRunner, nowIso: string): 
      MERGE (lead:Entity:Staff {key: 'devon-brooks'})
      SET lead.entityKey = 'staff:devon-brooks', lead.name = 'Devon Brooks', lead.role = 'Stock & Floor Lead'`,
     {
-      bName: 'Maya Market',
+      bName: 'Nami Market',
       rev: '$25k – $100k / mo',
       team: '6–15 staff',
       now: nowIso,
@@ -227,7 +227,7 @@ function seedFactsAndEpisodes(runner: RelateSchemaRunner): void {
     'Owner prefers shift briefings summarized with cash drawer variance first, top category revenue second, and vendor/cooler alerts third.';
 
   const returnPolicyText =
-    'Floor leads may process returns or issue up to $25 in store credit without owner PIN, provided a receipt or customer note is logged in Maya.';
+    'Floor leads may process returns or issue up to $25 in store credit without owner PIN, provided a receipt or customer note is logged in Nami.';
 
   const restockParText =
     'Weekday opening par is 30 cartons of Organic Whole Milk 1L stocked by 8:30 AM; reorder alert threshold is 8 cartons.';

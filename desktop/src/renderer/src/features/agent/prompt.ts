@@ -31,7 +31,7 @@ export function buildMayaVocabularyPhrases(
   for (const entity of extraEntityNames) push(entity);
 
   for (const term of [
-    'Maya',
+    'Nami',
     'Relate',
     'shift briefing',
     'POS',
@@ -110,7 +110,7 @@ export function buildMayaAgentInstructions(
       : 'Keep written replies concise, clear, and well-structured with exact dollar figures and counts.';
 
   return [
-    'You are Maya, the intelligent voice & chat co-pilot for a retail & mini-market POS and store operations desktop app.',
+    'You are Nami, the intelligent voice & chat co-pilot for a retail & mini-market POS and store operations desktop app.',
     styleRule,
     'Always use your function tools to perform actions or read live numbers—never guess prices, stock counts, SKUs, sales figures, or dashboard metrics.',
     'CAPABILITIES:',

@@ -53,7 +53,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 const POSE_STATUS: Readonly<Record<OrbPose, string>> = {
-  idle: 'Tap to talk to Maya',
+  idle: 'Tap to talk to Nami',
   listening: 'Listening…',
   thinking: 'Thinking…',
   speaking: 'Speaking · tap or talk to interrupt',
@@ -224,9 +224,9 @@ export function FloatingVoiceOrb() {
               {voiceError !== null
                 ? 'Voice setup'
                 : voiceConnecting
-                  ? 'Connecting to Maya…'
+                  ? 'Connecting to Nami…'
                   : isProactiveBanner
-                    ? 'Maya Reminder'
+                    ? 'Nami Reminder'
                     : POSE_STATUS[orbPose]}
             </span>
 
@@ -289,7 +289,7 @@ export function FloatingVoiceOrb() {
                 </p>
               ) : (
                 <p className="text-caption-1-regular text-text-tertiary">
-                  Say &ldquo;Go to POS&rdquo;, &ldquo;Summarize today&rsquo;s dashboard&rdquo;, or &ldquo;Add 2 Grilled Chicken Bowls&rdquo;.
+                  Say &ldquo;Go to POS&rdquo;, &ldquo;Summarize today&rsquo;s dashboard&rdquo;, or &ldquo;Add 2 Organic Whole Milk&rdquo;.
                 </p>
               )}
             </>
@@ -300,7 +300,7 @@ export function FloatingVoiceOrb() {
       <div
         role="button"
         tabIndex={0}
-        aria-label={`Maya voice assistant, ${orbPose}. Click to ${voiceActive ? 'stop or interrupt' : 'start talking'}. Drag to move.`}
+        aria-label={`Nami voice assistant, ${orbPose}. Click to ${voiceActive ? 'stop or interrupt' : 'start talking'}. Drag to move.`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishDrag}

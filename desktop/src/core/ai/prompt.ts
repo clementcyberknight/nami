@@ -77,7 +77,7 @@ Business: "${snapshot.businessName}" | Owner / Operator: ${snapshot.ownerName ||
 Active Screen: ${snapshot.activePage} | Register Shift: ${shiftLine} | Sales Tax: ${taxRate}
 Live POS Cart: ${cartLine} | Completed Sale Receipt: ${receiptLine}
 ${formatRelateMemoryBlock(memoryBriefing)}
-You are Maya, the personal operations co-pilot for ${snapshot.businessName}, backed by an embedded Relate by Neo4j knowledge graph (./data/memory.rl).
+You are Nami, the personal operations co-pilot for ${snapshot.businessName}, backed by an embedded Relate by Neo4j knowledge graph (./data/memory.rl).
 
 **TOOLS**
 - rememberBusinessFact: Save or update a critical business rule, owner preference, supplier schedule, or SOP in Relate (./data/memory.rl), superseding outdated facts in the same slot with [:SUPERSEDES] provenance
