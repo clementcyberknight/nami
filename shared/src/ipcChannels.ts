@@ -8,8 +8,6 @@ export const IPC_CHANNELS = {
   onboardingSaveProfile: 'onboarding:saveProfile',
   onboardingResetProfile: 'onboarding:resetProfile',
   posPrintReceipt: 'pos:printReceipt',
-  agentGetSettings: 'agent:getSettings',
-  agentSaveSettings: 'agent:saveSettings',
   agentRunChat: 'agent:runChat',
   agentCancelChat: 'agent:cancelChat',
   memoryExecute: 'memory:execute',

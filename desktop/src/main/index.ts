@@ -1,6 +1,5 @@
 import { app, BrowserWindow } from 'electron';
 import { mkdir } from 'node:fs/promises';
-import { createAiSettingsStore } from './aiSettingsStore';
 import { createCoreSupervisor } from './coreSupervisor';
 import { resolveAppStoragePaths } from './dataPaths';
 import { loadLocalEnvFiles } from './dotenv';
@@ -67,13 +66,7 @@ function startApp(): void {
         createLogger('onboarding-store'),
       );
 
-      const aiSettingsStore = createAiSettingsStore(
-        paths.aiSettingsPath,
-        createLogger('ai-settings'),
-      );
-
       const coreSupervisor = createCoreSupervisor(
-        aiSettingsStore,
         paths.relateMemoryPath,
         createLogger('core-supervisor'),
       );
@@ -111,7 +104,6 @@ function startApp(): void {
       registerIpcHandlers(
         createIpcHandlers({
           onboardingStore,
-          aiSettingsStore,
           coreSupervisor,
           voiceSettingsStore,
           voiceBridge,

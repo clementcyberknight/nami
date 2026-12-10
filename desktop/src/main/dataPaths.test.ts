@@ -36,6 +36,5 @@ describe('resolveAppStoragePaths', () => {
     expect(paths.dataDir).toBe(join(userDataDir, 'data'));
     expect(paths.onboardingProfilePath).toBe(join(userDataDir, 'onboarding-profile.json'));
     expect(paths.voiceSettingsPath).toBe(join(userDataDir, 'voice-agent-settings.json'));
-    expect(paths.aiSettingsPath).toBe(join(userDataDir, 'ai-sdk-settings.json'));
   });
 });

@@ -6,7 +6,6 @@ export interface AppStoragePaths {
   readonly relateMemoryPath: string;
   readonly onboardingProfilePath: string;
   readonly voiceSettingsPath: string;
-  readonly aiSettingsPath: string;
 }
 
 export interface ResolveAppStoragePathsOptions {
@@ -34,6 +33,5 @@ export function resolveAppStoragePaths({
     relateMemoryPath: join(dataDir, 'memory.rl'),
     onboardingProfilePath: join(userDataDir, 'onboarding-profile.json'),
     voiceSettingsPath: join(userDataDir, 'voice-agent-settings.json'),
-    aiSettingsPath: join(userDataDir, 'ai-sdk-settings.json'),
   };
 }

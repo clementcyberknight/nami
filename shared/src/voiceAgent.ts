@@ -43,27 +43,13 @@ export const zoomThinkProviderSchema = z.enum(ZOOM_THINK_PROVIDERS);
 
 export const voiceAgentSettingsSchema = z.object({
   voice: zoomVoiceIdSchema,
-  providerType: zoomThinkProviderSchema,
-  providerModel: z.string().min(1),
-  hasCustomKey: z.boolean(),
-  hasEnvKey: z.boolean(),
-  hasProviderKey: z.boolean(),
   isConfigured: z.boolean(),
-  maskedKey: z.string().nullable(),
 });
 
 export type VoiceAgentSettings = z.infer<typeof voiceAgentSettingsSchema>;
 
 export const saveVoiceAgentSettingsInputSchema = z.object({
   voice: zoomVoiceIdSchema,
-  providerType: zoomThinkProviderSchema,
-  providerModel: z.string().trim().min(1).max(120),
-  /** Optional new Zoom AI Services API key (`x-api-key`). Empty string preserves existing key. */
-  zoomApiKey: z.string().trim().max(4096).optional(),
-  clearZoomApiKey: z.boolean().optional(),
-  /** Optional BYOK provider API key when providerType is 'openai' or 'anthropic'. */
-  providerApiKey: z.string().trim().max(4096).optional(),
-  clearProviderApiKey: z.boolean().optional(),
 });
 
 export type SaveVoiceAgentSettingsInput = z.infer<typeof saveVoiceAgentSettingsInputSchema>;

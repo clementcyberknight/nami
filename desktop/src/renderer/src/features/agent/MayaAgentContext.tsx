@@ -8,16 +8,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type {
-  AiProviderId,
-  AiSdkSettings,
-  SaveAiSdkSettingsInput,
-} from '@pos/shared/aiAgent';
+import type { AiProviderId } from '@pos/shared/aiAgent';
 import type { ChatToolBadge } from '@pos/shared/chat';
 import type { MemoryBriefing, MemoryCommand, MemoryCommandResult } from '@pos/shared/memory';
 import type { Result } from '@pos/shared/result';
 import type { SaveVoiceAgentSettingsInput, VoiceAgentSettings } from '@pos/shared/voiceAgent';
-import { useAiSdkSettings } from '@/api/useAiAgent';
 import { useRelateMemory } from '@/api/useRelateMemory';
 import { useVoiceAgentSettings } from '@/api/useVoiceAgent';
 import { useChatThreads } from '@/features/chat/ChatThreadsContext';
@@ -40,9 +35,6 @@ export interface MayaAgentContextValue {
     input: SaveVoiceAgentSettingsInput,
   ) => Promise<Result<VoiceAgentSettings>>;
   readonly refreshVoiceSettings: () => Promise<void>;
-  readonly aiSettings: AiSdkSettings;
-  readonly isAiSettingsLoading: boolean;
-  readonly saveAiSettings: (input: SaveAiSdkSettingsInput) => Promise<Result<AiSdkSettings>>;
   readonly memoryBriefing: MemoryBriefing | null;
   readonly executeMemoryCommand: (command: MemoryCommand) => Promise<Result<MemoryCommandResult>>;
   readonly refreshMemoryBriefing: () => Promise<void>;
@@ -85,7 +77,6 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
     refreshSettings: refreshVoiceSettings,
   } = useVoiceAgentSettings();
 
-  const { aiSettings, isAiSettingsLoading, saveAiSettings } = useAiSdkSettings();
   const { memoryBriefing, executeMemoryCommand, refreshMemoryBriefing } = useRelateMemory();
 
   const memoryBriefingRef = useRef<MemoryBriefing | null>(memoryBriefing);
@@ -145,13 +136,13 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
     chatThreadsRef,
     memoryBriefingRef,
     executeMemoryCommand,
-    isConfiguredFallback: voiceSettings.isConfigured,
+    initialIsConfigured: voiceSettings.isConfigured,
   });
 
   const chat = useChatAgentSession({
     controllerRef,
     chatThreadsRef,
-    defaultProvider: aiSettings.preferredProvider,
+    defaultProvider: 'auto',
     onTurnFinished: () => {
       void refreshMemoryBriefing();
     },
@@ -185,9 +176,6 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
       isSettingsLoading,
       saveVoiceSettings,
       refreshVoiceSettings,
-      aiSettings,
-      isAiSettingsLoading,
-      saveAiSettings,
       memoryBriefing,
       executeMemoryCommand,
       refreshMemoryBriefing,
@@ -202,9 +190,6 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
       isSettingsLoading,
       saveVoiceSettings,
       refreshVoiceSettings,
-      aiSettings,
-      isAiSettingsLoading,
-      saveAiSettings,
       memoryBriefing,
       executeMemoryCommand,
       refreshMemoryBriefing,

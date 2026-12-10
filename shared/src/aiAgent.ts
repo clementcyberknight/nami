@@ -6,7 +6,7 @@ import {
   proactiveReminderEventSchema,
 } from './memory.ts';
 
-export const AI_PROVIDER_IDS = ['auto', 'ollama', 'deepseek', 'openai'] as const;
+export const AI_PROVIDER_IDS = ['auto', 'deepseek', 'openai'] as const;
 
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number];
 
@@ -23,14 +23,8 @@ export const AI_MODEL_OPTIONS: readonly AiModelOption[] = [
   {
     id: 'auto',
     name: 'Nami',
-    subtitle: 'AI SDK (Auto-selects configured model)',
+    subtitle: 'AI SDK (Auto-selects configured .env model)',
     defaultModel: 'auto',
-  },
-  {
-    id: 'ollama',
-    name: 'Local Ollama (Offline)',
-    subtitle: '127.0.0.1:11434 · qwen2.5:3b / llama3.2',
-    defaultModel: 'qwen2.5:3b',
   },
   {
     id: 'deepseek',
@@ -46,33 +40,15 @@ export const AI_MODEL_OPTIONS: readonly AiModelOption[] = [
   },
 ];
 
-export const aiSdkSettingsSchema = z.object({
+export const resolvedAiConfigSchema = z.object({
   preferredProvider: aiProviderIdSchema,
-  ollamaBaseUrl: z.string().min(1),
-  ollamaModel: z.string().min(1),
-  deepseekModel: z.string().min(1),
-  openaiModel: z.string().min(1),
-  hasDeepseekKey: z.boolean(),
-  hasOpenaiKey: z.boolean(),
-  maskedDeepseekKey: z.string().nullable(),
-  maskedOpenaiKey: z.string().nullable(),
+  deepseekModel: z.string(),
+  openaiModel: z.string(),
+  deepseekApiKey: z.string().nullable(),
+  openaiApiKey: z.string().nullable(),
 });
 
-export type AiSdkSettings = z.infer<typeof aiSdkSettingsSchema>;
-
-export const saveAiSdkSettingsInputSchema = z.object({
-  preferredProvider: aiProviderIdSchema,
-  ollamaBaseUrl: z.string().trim().min(1).max(300),
-  ollamaModel: z.string().trim().min(1).max(120),
-  deepseekModel: z.string().trim().min(1).max(120),
-  openaiModel: z.string().trim().min(1).max(120),
-  deepseekApiKey: z.string().trim().max(4096).optional(),
-  clearDeepseekApiKey: z.boolean().optional(),
-  openaiApiKey: z.string().trim().max(4096).optional(),
-  clearOpenaiApiKey: z.boolean().optional(),
-});
-
-export type SaveAiSdkSettingsInput = z.infer<typeof saveAiSdkSettingsInputSchema>;
+export type ResolvedAiConfig = z.infer<typeof resolvedAiConfigSchema>;
 
 // ---- Live App Snapshot passed to Core AI SDK Tools ----
 
@@ -388,15 +364,7 @@ export const mainToCoreMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('run_chat'),
     input: agentRunChatInputSchema,
-    resolvedConfig: z.object({
-      preferredProvider: aiProviderIdSchema,
-      ollamaBaseUrl: z.string(),
-      ollamaModel: z.string(),
-      deepseekModel: z.string(),
-      openaiModel: z.string(),
-      deepseekApiKey: z.string().nullable(),
-      openaiApiKey: z.string().nullable(),
-    }),
+    resolvedConfig: resolvedAiConfigSchema,
   }),
   z.object({
     type: z.literal('cancel_chat'),
@@ -406,17 +374,7 @@ export const mainToCoreMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('memory_command'),
     requestId: z.string(),
     command: memoryCommandSchema,
-    resolvedConfig: z
-      .object({
-        preferredProvider: aiProviderIdSchema,
-        ollamaBaseUrl: z.string(),
-        ollamaModel: z.string(),
-        deepseekModel: z.string(),
-        openaiModel: z.string(),
-        deepseekApiKey: z.string().nullable(),
-        openaiApiKey: z.string().nullable(),
-      })
-      .optional(),
+    resolvedConfig: resolvedAiConfigSchema.optional(),
   }),
   z.object({
     type: z.literal('shutdown'),

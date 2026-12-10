@@ -13,7 +13,7 @@ import { Select, SelectItem } from '@/components/base/select/select';
 import { TextareaBase } from '@/components/base/textarea/textarea';
 import { useMayaAgent } from '@/features/agent';
 import { useNavigation } from '@/features/shell/NavigationContext';
-import { MicIcon, SendIcon, SettingsIcon, StopIcon } from '@/ui/icons';
+import { MicIcon, SendIcon, StopIcon } from '@/ui/icons';
 import { MayaLogo } from '@/ui/MayaLogo';
 import { cx } from '@/utils/cx';
 import { useChatThreads } from '../ChatThreadsContext';
@@ -54,7 +54,7 @@ const LOADER_COLORS: [string, string, string, string] = [
   '#0052FF',
 ];
 
-function isAiProviderId(value: unknown): value is AiProviderId {
+function isAiProviderId(value: string | number | null | undefined): value is AiProviderId {
   return AI_PROVIDER_IDS.some((id) => id === value);
 }
 
@@ -81,7 +81,6 @@ interface PromptComposerProps {
   readonly onSelectProvider: (provider: AiProviderId) => void;
   readonly voiceActive: boolean;
   readonly onToggleVoice: () => void;
-  readonly onOpenSettings: () => void;
 }
 
 function PromptComposer({
@@ -95,7 +94,6 @@ function PromptComposer({
   onSelectProvider,
   voiceActive,
   onToggleVoice,
-  onOpenSettings,
 }: PromptComposerProps) {
   return (
     <form onSubmit={onSubmit} className="w-full">
@@ -140,16 +138,6 @@ function PromptComposer({
                   </SelectItem>
                 ))}
               </Select>
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                iconOnly
-                leadingIcon={SettingsIcon}
-                aria-label="Configure AI SDK keys"
-                onClick={onOpenSettings}
-              />
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
@@ -305,7 +293,7 @@ export function ChatPage() {
     toggleVoiceSession,
   } = useMayaAgent();
 
-  const { businessName, ownerName, setSettingsOpen } = useNavigation();
+  const { businessName, ownerName } = useNavigation();
 
   const [draft, setDraft] = useState('');
   const scrollEndRef = useRef<HTMLDivElement>(null);
@@ -375,9 +363,6 @@ export function ChatPage() {
             onToggleVoice={() => {
               void toggleVoiceSession();
             }}
-            onOpenSettings={() => {
-              setSettingsOpen(true);
-            }}
           />
         </div>
       </div>
@@ -426,9 +411,6 @@ export function ChatPage() {
             voiceActive={voiceActive}
             onToggleVoice={() => {
               void toggleVoiceSession();
-            }}
-            onOpenSettings={() => {
-              setSettingsOpen(true);
             }}
           />
 

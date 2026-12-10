@@ -37,7 +37,7 @@ export interface UseLiveVoiceSessionParams {
   readonly chatThreadsRef: RefObject<ChatThreadsContextValue>;
   readonly memoryBriefingRef: RefObject<MemoryBriefing | null>;
   readonly executeMemoryCommand: (command: MemoryCommand) => Promise<Result<MemoryCommandResult>>;
-  readonly isConfiguredFallback: boolean;
+  readonly initialIsConfigured: boolean;
 }
 
 export interface LiveVoiceSessionState {
@@ -59,7 +59,7 @@ export function useLiveVoiceSession({
   chatThreadsRef,
   memoryBriefingRef,
   executeMemoryCommand,
-  isConfiguredFallback,
+  initialIsConfigured,
 }: UseLiveVoiceSessionParams): LiveVoiceSessionState {
   const [voiceActive, setVoiceActive] = useState(false);
   const [voiceConnecting, setVoiceConnecting] = useState(false);
@@ -463,10 +463,10 @@ export function useLiveVoiceSession({
     }
 
     const latestSettingsRes = await voiceDesktopClient.getSettings();
-    const configured = latestSettingsRes.ok ? latestSettingsRes.data.isConfigured : isConfiguredFallback;
+    const configured = latestSettingsRes.ok ? latestSettingsRes.data.isConfigured : initialIsConfigured;
 
     if (!configured) {
-      setVoiceError('Add your ZOOM_API_KEY in Settings to start live voice.');
+      setVoiceError('Live voice is unavailable because ZOOM_API_KEY is not set in .env.');
 
       return;
     }
@@ -512,7 +512,9 @@ export function useLiveVoiceSession({
       setVoiceConnecting(false);
       setOrbPose('idle');
       setVoiceError(
-        startRes.ok ? 'ZOOM_API_KEY is missing. Configure it in Settings.' : startRes.error.message,
+        startRes.ok
+          ? 'Live voice is unavailable because ZOOM_API_KEY is not set in .env.'
+          : startRes.error.message,
       );
 
       return;
@@ -545,7 +547,7 @@ export function useLiveVoiceSession({
     controllerRef,
     ensurePlayback,
     interruptVoiceOutput,
-    isConfiguredFallback,
+    initialIsConfigured,
     memoryBriefingRef,
     pendingCandidatesRef,
     stopVoiceSession,

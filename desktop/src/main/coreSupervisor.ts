@@ -9,7 +9,7 @@ import {
 import { IPC_PUSH_CHANNELS } from '@pos/shared/ipcChannels';
 import type { IpcWirePayload } from '@pos/shared/json';
 import type { MemoryCommand, MemoryCommandResult, ProactiveReminderEvent } from '@pos/shared/memory';
-import type { AiSettingsStore } from './aiSettingsStore';
+import { resolveAiEnvConfig } from './aiEnvConfig';
 import type { Logger } from './logger';
 
 const MEMORY_COMMAND_TIMEOUT_MS = 8_000;
@@ -22,7 +22,7 @@ interface PendingMemoryCall {
 }
 
 export interface CoreSupervisor {
-  readonly runChatTurn: (input: AgentRunChatInput) => Promise<boolean>;
+  readonly runChatTurn: (input: AgentRunChatInput) => boolean;
   readonly cancelChatTurn: (requestId: string) => boolean;
   readonly executeMemoryCommand: (command: MemoryCommand) => Promise<MemoryCommandResult>;
   readonly shutdown: () => Promise<void>;
@@ -53,7 +53,6 @@ function broadcastDueReminder(payload: ProactiveReminderEvent): void {
  * owning `./data/memory.rl` (`@relate/relate`) and Vercel AI SDK (`ai`) (`AGENTS.md §7.B`).
  */
 export function createCoreSupervisor(
-  aiSettingsStore: AiSettingsStore,
   relateMemoryPath: string,
   logger: Logger,
 ): CoreSupervisor {
@@ -159,8 +158,8 @@ export function createCoreSupervisor(
   ensureSpawned();
 
   return {
-    async runChatTurn(input: AgentRunChatInput): Promise<boolean> {
-      const resolvedConfig = await aiSettingsStore.resolveRuntimeConfig();
+    runChatTurn(input: AgentRunChatInput): boolean {
+      const resolvedConfig = resolveAiEnvConfig();
 
       return postToCore({
         type: 'run_chat',
@@ -178,9 +177,7 @@ export function createCoreSupervisor(
 
     async executeMemoryCommand(command: MemoryCommand): Promise<MemoryCommandResult> {
       const requestId = crypto.randomUUID();
-
-      const resolvedConfig =
-        command.kind === 'ingest_turn' ? await aiSettingsStore.resolveRuntimeConfig() : undefined;
+      const resolvedConfig = command.kind === 'ingest_turn' ? resolveAiEnvConfig() : undefined;
 
       const timeoutMs =
         command.kind === 'ingest_turn' ? MEMORY_INGEST_TIMEOUT_MS : MEMORY_COMMAND_TIMEOUT_MS;

@@ -120,7 +120,7 @@ export async function runPersonalAgentTurn(params: {
     },
   };
 
-  const selected = await resolveLanguageModel(config, input.providerOverride);
+  const selected = resolveLanguageModel(config, input.providerOverride);
 
   if (selected.kind === 'unconfigured') {
     emit({

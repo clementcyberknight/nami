@@ -1,5 +1,4 @@
 import { app, BrowserWindow } from 'electron';
-import type { AiSettingsStore } from './aiSettingsStore';
 import type { CoreSupervisor } from './coreSupervisor';
 import type { IpcHandlerMap } from './ipcRouter';
 import type { Logger } from './logger';
@@ -10,7 +9,6 @@ import type { VoiceSettingsStore } from './voiceSettingsStore';
 
 export interface HandlerDependencies {
   readonly onboardingStore: OnboardingStore;
-  readonly aiSettingsStore: AiSettingsStore;
   readonly coreSupervisor: CoreSupervisor;
   readonly voiceSettingsStore: VoiceSettingsStore;
   readonly voiceBridge: VoiceAgentBridge;
@@ -48,8 +46,6 @@ export function createIpcHandlers(deps: HandlerDependencies): IpcHandlerMap {
     },
     'onboarding:resetProfile': () => deps.onboardingStore.reset(),
     'pos:printReceipt': (input) => printThermalReceiptWindow(input, deps.printLogger),
-    'agent:getSettings': () => deps.aiSettingsStore.getSettings(),
-    'agent:saveSettings': (input) => deps.aiSettingsStore.saveSettings(input),
     'agent:runChat': (input) => deps.coreSupervisor.runChatTurn(input),
     'agent:cancelChat': (input) => deps.coreSupervisor.cancelChatTurn(input.requestId),
     'memory:execute': (input) => deps.coreSupervisor.executeMemoryCommand(input),

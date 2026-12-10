@@ -139,7 +139,7 @@ export function createVoiceAgentBridge(
           kind: 'error',
           sessionId: input.sessionId,
           errorType: 'missing_credentials',
-          message: 'ZOOM_API_KEY is not configured. Add it in Maya Settings or .env.',
+          message: 'Live voice is unavailable because ZOOM_API_KEY is not set in .env.',
           fatal: true,
         });
 

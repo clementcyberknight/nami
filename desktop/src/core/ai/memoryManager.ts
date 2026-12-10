@@ -18,7 +18,6 @@ import {
 } from './conversationCompactor';
 import {
   containsMemorableSignal,
-  extractDeterministicMemories,
   extractedMemoryBatchSchema,
   type ExtractedMemoryBatch,
 } from './memoryHeuristics';
@@ -29,7 +28,6 @@ export {
   compactStepMessagesIfNeeded,
   containsMemorableSignal,
   estimateMessagesTokens,
-  extractDeterministicMemories,
 };
 
 const logger = createCoreLogger('memory-manager');
@@ -265,33 +263,32 @@ export async function ingestConversationTurnMemory(
   let activeModel: LanguageModel | null = params.modelOverride ?? null;
 
   if (activeModel === null && params.config !== undefined) {
-    const resolved = await resolveLanguageModel(params.config);
+    const resolved = resolveLanguageModel(params.config);
 
     if (resolved.kind === 'ai_sdk') activeModel = resolved.model;
   }
 
-  let extracted: ExtractedMemoryBatch;
-  let usedAiSdkModel = false;
+  if (activeModel === null) {
+    return relateMemory.executeCommand({ kind: 'get_briefing' });
+  }
 
-  if (activeModel !== null) {
-    try {
-      extracted = await extractMemoriesWithAiSdkModel(activeModel, {
-        source,
-        userText,
-        assistantText,
-        ownerName,
-        businessName,
-      });
-      usedAiSdkModel = true;
-    } catch (err: unknown) {
-      logger.warn('AI SDK structured memory extraction failed; using deterministic extractor', {
-        source,
-        ...describeCoreError(err),
-      });
-      extracted = extractDeterministicMemories(userText);
-    }
-  } else {
-    extracted = extractDeterministicMemories(userText);
+  let extracted: ExtractedMemoryBatch;
+
+  try {
+    extracted = await extractMemoriesWithAiSdkModel(activeModel, {
+      source,
+      userText,
+      assistantText,
+      ownerName,
+      businessName,
+    });
+  } catch (err: unknown) {
+    logger.warn('AI SDK structured memory extraction failed', {
+      source,
+      ...describeCoreError(err),
+    });
+
+    return relateMemory.executeCommand({ kind: 'get_briefing' });
   }
 
   const matches = await persistExtractedMemories(relateMemory, currentBriefing, extracted, {
@@ -311,7 +308,7 @@ export async function ingestConversationTurnMemory(
     ok: true,
     summary:
       totalPersisted > 0
-        ? `Persisted ${String(totalPersisted)} ${source} memory item(s) into Relate (./data/memory.rl) via ${usedAiSdkModel ? 'AI SDK Output.object' : 'deterministic extractor'}.`
+        ? `Persisted ${String(totalPersisted)} ${source} memory item(s) into Relate (./data/memory.rl) via AI SDK Output.object.`
         : 'Checked turn for durable business/owner/guest facts; graph already up to date.',
     briefing: relateMemory.getBriefing(),
     ...matches,

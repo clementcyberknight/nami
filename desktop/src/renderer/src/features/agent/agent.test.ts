@@ -23,7 +23,6 @@ import type { Task, TaskStatus } from '@/features/tasks/types';
 import type { Timeframe } from '@/lib/timeframe';
 import { matchInventoryProducts, parseCandidateSelection, type ProductCandidate } from './candidates';
 import { executeAgentTool, type AgentAppController } from './executor';
-import { LocalAgentSession } from './localRouter';
 
 interface MutableSale {
   id: string;
@@ -602,7 +601,7 @@ describe('candidate disambiguation & matching', () => {
   });
 });
 
-describe('Maya Agent unified tool suite & LocalAgentSession', () => {
+describe('Nami Agent unified tool suite', () => {
   it('switches pages and summarizes the dashboard', () => {
     const harness = createHarness();
     const navRes = executeAgentTool(harness.getController(), 'navigate_to_page', { page: 'pos' });
@@ -676,47 +675,58 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
     expect(harness.getState().items.find((i) => i.id === 'i2')?.quantity).toBe(28);
   });
 
-  it('adds inventory products, creates/moves tasks, and handles multi-turn refund confirmation in LocalAgentSession', () => {
+  it('adds inventory products, creates/moves tasks, and handles two-step refund confirmation', () => {
     const harness = createHarness();
-    const local = new LocalAgentSession();
 
-    const invTurn = local.runTurn(
-      harness.getController(),
-      'Add product 15 Sparkling Water in Drinks at $3.50',
-    );
+    const invRes = executeAgentTool(harness.getController(), 'inventory_add_product', {
+      name: 'Sparkling Water',
+      category: 'Drinks',
+      price_dollars: 3.5,
+      quantity: 15,
+    });
 
-    expect(invTurn.reply).toContain('Sparkling Water');
+    expect(invRes.ok).toBe(true);
+    expect(invRes.message).toContain('Sparkling Water');
     expect(harness.getState().items[0]?.priceCents).toBe(350);
 
-    const taskTurn = local.runTurn(
-      harness.getController(),
-      'Add task Order fresh mozzarella high priority',
-    );
+    const taskRes = executeAgentTool(harness.getController(), 'tasks_create', {
+      title: 'Order fresh mozzarella',
+      priority: 'high',
+    });
 
-    expect(taskTurn.reply).toContain('Order fresh mozzarella');
+    expect(taskRes.ok).toBe(true);
+    expect(taskRes.message).toContain('Order fresh mozzarella');
     expect(harness.getState().tasks[0]?.priority).toBe('high');
 
-    const moveTurn = local.runTurn(
-      harness.getController(),
-      'Move Order fresh mozzarella to in progress',
-    );
+    const moveRes = executeAgentTool(harness.getController(), 'tasks_move', {
+      query: 'Order fresh mozzarella',
+      status: 'in_progress',
+    });
 
-    expect(moveTurn.reply).toContain('In Progress');
+    expect(moveRes.ok).toBe(true);
+    expect(moveRes.message).toContain('In Progress');
     expect(harness.getState().tasks[0]?.status).toBe('in_progress');
 
     // Refund confirmation gate
-    const askRefund = local.runTurn(harness.getController(), 'Refund #1048');
-    expect(askRefund.reply).toContain('Please confirm');
+    const askRefund = executeAgentTool(harness.getController(), 'sales_refund_order', {
+      order_number: '#1048',
+      confirmed: false,
+    });
+
+    expect(askRefund.message).toContain('Please confirm');
     expect(harness.getState().refundedSaleIds.size).toBe(0);
 
-    const confirmRefund = local.runTurn(harness.getController(), 'Yes, confirm');
-    expect(confirmRefund.reply).toContain('Refunded order #1048');
+    const confirmRefund = executeAgentTool(harness.getController(), 'sales_refund_order', {
+      order_number: '#1048',
+      confirmed: true,
+    });
+
+    expect(confirmRefund.message).toContain('Refunded order #1048');
     expect(harness.getState().refundedSaleIds.size).toBe(1);
   });
 
   it('prints thermal receipt and starts next sale after checkout', () => {
     const harness = createHarness();
-    const local = new LocalAgentSession();
 
     const noReceiptPrint = executeAgentTool(harness.getController(), 'pos_print_receipt', {});
     expect(noReceiptPrint.ok).toBe(false);
@@ -727,55 +737,64 @@ describe('Maya Agent unified tool suite & LocalAgentSession', () => {
     });
     executeAgentTool(harness.getController(), 'pos_complete_sale', { confirmed: true });
 
-    const printTurn = local.runTurn(harness.getController(), 'Print thermal receipt');
-    expect(printTurn.reply).toContain('#1049');
+    const printRes = executeAgentTool(harness.getController(), 'pos_print_receipt', {});
+    expect(printRes.ok).toBe(true);
+    expect(printRes.message).toContain('#1049');
     expect(harness.getState().printCount).toBe(1);
 
-    const nextSaleTurn = local.runTurn(harness.getController(), 'Start next sale');
-    expect(nextSaleTurn.reply).toContain('ready for the next sale');
+    const nextSaleRes = executeAgentTool(harness.getController(), 'pos_start_new_sale', {});
+    expect(nextSaleRes.ok).toBe(true);
+    expect(nextSaleRes.message).toContain('ready for the next sale');
     expect(harness.getController().posCart.lastReceipt).toBeNull();
     expect(harness.getController().posCart.receiptModalOpen).toBe(false);
   });
 
   it('restocks products, views product history, resets restock, and deletes products with confirmation', () => {
     const harness = createHarness();
-    const local = new LocalAgentSession();
 
-    const restockTurn = local.runTurn(
-      harness.getController(),
-      'Restock 15 Grilled Chicken Bowls',
-    );
+    const restockRes = executeAgentTool(harness.getController(), 'inventory_restock_product', {
+      query: 'Grilled Chicken Bowl',
+      quantity: 15,
+    });
 
-    expect(restockTurn.reply).toContain('+15 bowls');
+    expect(restockRes.ok).toBe(true);
+    expect(restockRes.message).toContain('+15 bowls');
     expect(harness.getState().items.find((i) => i.id === 'i1')?.quantity).toBe(35);
 
-    const historyTurn = local.runTurn(
-      harness.getController(),
-      'Show history of Grilled Chicken Bowl',
-    );
+    const historyRes = executeAgentTool(harness.getController(), 'inventory_get_product_history', {
+      query: 'Grilled Chicken Bowl',
+      open_modal: true,
+    });
 
-    expect(historyTurn.reply).toContain('35 bowls');
-    expect(historyTurn.reply).toContain('+15 bowls active restocked');
+    expect(historyRes.ok).toBe(true);
+    expect(historyRes.message).toContain('35 bowls');
+    expect(historyRes.message).toContain('+15 bowls active restocked');
     expect(harness.getController().inventory.historyModalItemId).toBe('i1');
 
-    const resetTurn = local.runTurn(
-      harness.getController(),
-      'Reset restock for Grilled Chicken Bowl',
-    );
+    const resetRes = executeAgentTool(harness.getController(), 'inventory_reset_restock', {
+      query: 'Grilled Chicken Bowl',
+    });
 
-    expect(resetTurn.reply).toContain('-15 bowls');
+    expect(resetRes.ok).toBe(true);
+    expect(resetRes.message).toContain('-15 bowls');
     expect(harness.getState().items.find((i) => i.id === 'i1')?.quantity).toBe(20);
 
-    const askDelete = local.runTurn(
-      harness.getController(),
-      'Delete Iced Matcha Latte from inventory',
-    );
+    const askDelete = executeAgentTool(harness.getController(), 'inventory_delete_product', {
+      query: 'Iced Matcha Latte',
+      confirmed: false,
+    });
 
-    expect(askDelete.reply).toContain('Please confirm deleting');
+    expect(askDelete.ok).toBe(true);
+    expect(askDelete.message).toContain('Please confirm deleting');
     expect(harness.getState().items.some((i) => i.id === 'i3')).toBe(true);
 
-    const confirmDelete = local.runTurn(harness.getController(), 'Yes');
-    expect(confirmDelete.reply).toContain('Deleted "Iced Matcha Latte"');
+    const confirmDelete = executeAgentTool(harness.getController(), 'inventory_delete_product', {
+      query: 'Iced Matcha Latte',
+      confirmed: true,
+    });
+
+    expect(confirmDelete.ok).toBe(true);
+    expect(confirmDelete.message).toContain('Deleted "Iced Matcha Latte"');
     expect(harness.getState().items.some((i) => i.id === 'i3')).toBe(false);
   });
 });

@@ -50,14 +50,3 @@ export async function writeJsonFileAtomic<T>(
   await writeFile(tempPath, JSON.stringify(validated, null, 2), 'utf8');
   await rename(tempPath, filePath);
 }
-
-export function resolveSecretUpdate(
-  current: string | undefined,
-  incoming: string | undefined,
-  clearRequested: boolean | undefined,
-): string | undefined {
-  if (clearRequested === true) return undefined;
-  const trimmed = incoming?.trim() ?? '';
-
-  return trimmed !== '' ? trimmed : current;
-}

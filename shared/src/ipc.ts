@@ -2,13 +2,9 @@ import { z } from 'zod';
 import {
   agentCancelChatInputSchema,
   agentRunChatInputSchema,
-  aiSdkSettingsSchema,
-  saveAiSdkSettingsInputSchema,
   type AgentCancelChatInput,
   type AgentChatStreamEvent,
   type AgentRunChatInput,
-  type AiSdkSettings,
-  type SaveAiSdkSettingsInput,
 } from './aiAgent.ts';
 import { IPC_CHANNELS, type IpcChannel } from './ipcChannels.ts';
 import {
@@ -65,8 +61,6 @@ interface IpcTypes {
   [IPC_CHANNELS.onboardingSaveProfile]: { input: SaveOnboardingInput; output: OnboardingProfile };
   [IPC_CHANNELS.onboardingResetProfile]: { input: undefined; output: boolean };
   [IPC_CHANNELS.posPrintReceipt]: { input: ThermalReceiptPayload; output: boolean };
-  [IPC_CHANNELS.agentGetSettings]: { input: undefined; output: AiSdkSettings };
-  [IPC_CHANNELS.agentSaveSettings]: { input: SaveAiSdkSettingsInput; output: AiSdkSettings };
   [IPC_CHANNELS.agentRunChat]: { input: AgentRunChatInput; output: boolean };
   [IPC_CHANNELS.agentCancelChat]: { input: AgentCancelChatInput; output: boolean };
   [IPC_CHANNELS.memoryExecute]: { input: MemoryCommand; output: MemoryCommandResult };
@@ -98,8 +92,6 @@ export const ipcContract: IpcContract = {
   [IPC_CHANNELS.onboardingSaveProfile]: { input: saveOnboardingInputSchema, output: onboardingProfileSchema },
   [IPC_CHANNELS.onboardingResetProfile]: { input: z.undefined(), output: z.boolean() },
   [IPC_CHANNELS.posPrintReceipt]: { input: thermalReceiptPayloadSchema, output: z.boolean() },
-  [IPC_CHANNELS.agentGetSettings]: { input: z.undefined(), output: aiSdkSettingsSchema },
-  [IPC_CHANNELS.agentSaveSettings]: { input: saveAiSdkSettingsInputSchema, output: aiSdkSettingsSchema },
   [IPC_CHANNELS.agentRunChat]: { input: agentRunChatInputSchema, output: z.boolean() },
   [IPC_CHANNELS.agentCancelChat]: { input: agentCancelChatInputSchema, output: z.boolean() },
   [IPC_CHANNELS.memoryExecute]: { input: memoryCommandSchema, output: memoryCommandResultSchema },
@@ -120,8 +112,6 @@ export interface PosDesktopApi {
   readonly saveOnboardingProfile: (input: SaveOnboardingInput) => Promise<Result<OnboardingProfile>>;
   readonly resetOnboardingProfile: () => Promise<Result<boolean>>;
   readonly printThermalReceipt: (input: ThermalReceiptPayload) => Promise<Result<boolean>>;
-  readonly getAiSdkSettings: () => Promise<Result<AiSdkSettings>>;
-  readonly saveAiSdkSettings: (input: SaveAiSdkSettingsInput) => Promise<Result<AiSdkSettings>>;
   readonly runAgentChatTurn: (input: AgentRunChatInput) => Promise<Result<boolean>>;
   readonly cancelAgentChatTurn: (input: AgentCancelChatInput) => Promise<Result<boolean>>;
   readonly executeMemoryCommand: (input: MemoryCommand) => Promise<Result<MemoryCommandResult>>;

@@ -3,8 +3,7 @@ import { Chip } from '@/components/base/badges/chip';
 import { Button } from '@/components/base/buttons/button';
 import { CloseButton } from '@/components/base/buttons/close-button';
 import { useMayaAgent } from '@/features/agent';
-import { useNavigation } from '@/features/shell/NavigationContext';
-import { SettingsIcon, StopIcon } from '@/ui/icons';
+import { StopIcon } from '@/ui/icons';
 import { cx } from '@/utils/cx';
 import type { OrbPose } from '../types';
 import { VoiceOrb } from './VoiceOrb';
@@ -88,8 +87,6 @@ export function FloatingVoiceOrb() {
     toggleVoiceSession,
     stopVoiceSession,
   } = useMayaAgent();
-
-  const { setSettingsOpen } = useNavigation();
 
   const rootRef = useRef<HTMLDivElement>(null);
   const offset = useRef<Offset>({ x: 0, y: 0 });
@@ -257,22 +254,7 @@ export function FloatingVoiceOrb() {
           </div>
 
           {voiceError !== null ? (
-            <div className="flex flex-col gap-2.5">
-              <p className="text-caption-1-regular text-text-secondary">{voiceError}</p>
-              <div>
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  leadingIcon={SettingsIcon}
-                  onClick={() => {
-                    dismissVoiceError();
-                    setSettingsOpen(true);
-                  }}
-                >
-                  Open Settings
-                </Button>
-              </div>
-            </div>
+            <p className="text-caption-1-regular text-text-secondary">{voiceError}</p>
           ) : (
             <>
               {displayedBadge !== null && (

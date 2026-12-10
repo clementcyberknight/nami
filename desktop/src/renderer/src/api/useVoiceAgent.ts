@@ -18,13 +18,7 @@ const logger = createRendererLogger('voice-api');
 
 const DEFAULT_SETTINGS: VoiceAgentSettings = {
   voice: 'jenna',
-  providerType: 'zoom',
-  providerModel: 'gemma-4',
-  hasCustomKey: false,
-  hasEnvKey: false,
-  hasProviderKey: false,
   isConfigured: false,
-  maskedKey: null,
 };
 
 export const voiceDesktopClient = {

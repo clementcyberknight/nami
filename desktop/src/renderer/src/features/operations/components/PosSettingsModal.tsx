@@ -75,11 +75,7 @@ function PosSettingsForm() {
     setError(null);
     setTaxRateBps(parsedTax);
 
-    const voiceInput: SaveVoiceAgentSettingsInput = {
-      voice,
-      providerType: voiceSettings.providerType,
-      providerModel: voiceSettings.providerModel,
-    };
+    const voiceInput: SaveVoiceAgentSettingsInput = { voice };
 
     const voiceRes = await saveVoiceSettings(voiceInput);
     setIsSaving(false);
