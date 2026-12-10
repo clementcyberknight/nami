@@ -1,6 +1,6 @@
-# Maya — Connected Voice POS & Shift Co-Pilot for Restaurants
+# Maya — Connected Voice POS & Shift Co-Pilot for Retail & Mini-Markets
 
-Hands-free voice & AI chat POS desktop application for small restaurants that pairs exact integer-cent checkout, inventory restock ledgers, and 80mm thermal receipts with an embedded **Relate by Neo4j** (`./data/memory.rl`) knowledge graph so Maya remembers critical context about the owner, business rules, suppliers, shift handoffs, and regular guest allergies across shifts—and proactively speaks reminders out loud when they come due without anyone needing to click the screen.
+Hands-free voice & AI chat POS desktop application for independent retail shops, grocery mini-markets, and convenience stores that pairs exact integer-cent checkout, SKU/barcode scanning, inventory restock ledgers, and 80mm thermal receipts with an embedded **Relate by Neo4j** (`./data/memory.rl`) knowledge graph so Maya remembers critical context about the owner, store policies, distributors, shift handoffs, and regular shopper preferences across shifts—and proactively speaks reminders out loud when they come due without anyone needing to click the screen.
 
 ---
 
@@ -8,27 +8,27 @@ Hands-free voice & AI chat POS desktop application for small restaurants that pa
 
 > **Think of Maya’s memory like replacing every loose sticky note around the cash register with a smart manager’s notebook that connects the dots automatically.**
 
-In a normal POS system, the computer only remembers **receipts and numbers** (what sold and for how much). Everything else—vendor mistakes, warm walk-in coolers, regular customer allergies, or how you like your closing report—gets lost whenever shifts change.
+In a normal POS system, the computer only remembers **receipts and numbers** (what sold and for how much). Everything else—distributor shortages, warm dairy coolers, regular shopper preferences, or how you like your closing report—gets lost whenever shifts change.
 
-Running a busy independent restaurant generates two completely different kinds of operational state:
+Running a busy independent retail store or mini-market generates two completely different kinds of operational state:
 
-1. **Hard transactional numbers** — POS orders, split payments (`Cash`, `Transfer`, `Card`, `Store Credit`), basis-point sales tax, stock deductions, restocks, and refunds.
-2. **Connected institutional memory** — *Why did we switch beef suppliers last week, and when did it take effect versus when was Maya told? Which morning delivery was shorted by one case and triggered tomorrow's $38 credit reminder? What severe allergy or booth preference does Sarah Jenkins have before we ring up her Grilled Chicken Bowl?*
+1. **Hard transactional numbers** — POS orders, barcode/SKU scans, split payments (`Cash`, `Transfer`, `Card`, `Store Credit`), basis-point sales tax, stock deductions, restocks, and refunds.
+2. **Connected institutional memory** — *Why did we switch dairy distributors last week, and when did it take effect versus when was Maya told? Which morning shipment was shorted by one case and triggered tomorrow's $38 credit reminder? What preferences or store credit does Sarah Jenkins have before we ring up her basket?*
 
 ### How Maya Manages Notes & Relationships (In Plain Manager Terms)
 
-- **People, Places, and Shift Notes Linked Together**:
-  When your morning chef tells Maya (by voice or chat): *"Oatside Roasters shorted us one case of oat milk—remind us tomorrow at 9 AM to check for the $38 credit"*, Maya doesn't dump text into a flat log. It connects:
-  **Chef** → *logged* → **Delivery Shortage Note** → *mentions* → **Oatside Roasters** → *triggers* → **9 AM Credit Reminder** → *assigned to* → **Owner**, linked back to the exact spoken or typed **Episode** where Maya learned it.
-- **Updating Business Rules Without Losing History ("What Was True vs. What Was Believed")**:
-  Restaurants change suppliers, policies, and prep targets constantly. When you tell Maya *"From now on our primary beef supplier is Meadowbrook Farms on Mondays at 7 AM"*, Maya closes the old rule on **two time axes** (*valid time* in the real world and *record time* when Maya learned it) and links the new rule via `[:SUPERSEDES]`. Maya always follows today's active rule while preserving full historical auditability.
-- **Guest Memory That Protects Service at the Register**:
-  If staff mention *"Sarah Jenkins"* while ringing up an order, Maya traverses her `:Guest` profile before payment to surface **severe peanut & shellfish allergies**, **Booth #4 / Sparkling Yuzu no-ice preferences**, and **service-recovery comps**.
+- **People, Distributors, and Shift Notes Linked Together**:
+  When your store manager tells Maya (by voice or chat): *"Metro Beverage Distributors shorted us one case of cold brew—remind us tomorrow at 9 AM to check for the $38 credit"*, Maya doesn't dump text into a flat log. It connects:
+  **Store Manager** → *logged* → **Delivery Shortage Note** → *mentions* → **Metro Beverage Distributors** → *triggers* → **9 AM Credit Reminder** → *assigned to* → **Owner**, linked back to the exact spoken or typed **Episode** where Maya learned it.
+- **Updating Store Rules Without Losing History ("What Was True vs. What Was Believed")**:
+  Retail stores change distributors, return policies, and shelf restock targets constantly. When you tell Maya *"From now on our primary dairy distributor is Ridgecrest Farms on Mondays at 7 AM"*, Maya closes the old rule on **two time axes** (*valid time* in the real world and *record time* when Maya learned it) and links the new rule via `[:SUPERSEDES]`. Maya always follows today's active rule while preserving full historical auditability.
+- **Regular Shopper Memory at the Register**:
+  If staff mention *"Sarah Jenkins"* while ringing up a basket, Maya traverses her `:Guest` profile before payment to surface **bagging/allergy notes**, **favorite SKUs**, and **pending store-credit recovery**.
 - **Automatic Background Memory Capture (Zero "Save Note" Button)**:
-  Whether you type in **Chat** or speak to the **Voice Orb**, Maya's **Vercel AI SDK 7 `ToolLoopAgent` & Memory Manager** ([desktop/src/core/ai/memoryManager.ts](desktop/src/core/ai/memoryManager.ts)) automatically ignores routine POS chatter (*"Go to POS"*, *"Print receipt"*) while extracting durable owner preferences, supplier switches, VIP allergies, shift warnings, and reminders into `./data/memory.rl`. Long shift threads are compacted cleanly with AI SDK `pruneMessages`, `splitMessages`, and `createSummaryMessage`.
+  Whether you type in **Chat** or speak to the **Voice Orb**, Maya's **Vercel AI SDK 7 `ToolLoopAgent` & Memory Manager** ([desktop/src/core/ai/memoryManager.ts](desktop/src/core/ai/memoryManager.ts)) automatically ignores routine POS chatter (*"Go to POS"*, *"Print receipt"*) while extracting durable owner preferences, supplier switches, VIP shopper notes, shift warnings, and reminders into `./data/memory.rl`. Long shift threads are compacted cleanly with AI SDK `pruneMessages`, `splitMessages`, and `createSummaryMessage`.
 - **Hands-Free Proactive Spoken Reminders (Zero Click Required)**:
-  When a timed `:Reminder` in `./data/memory.rl` reaches its `dueAt` timestamp (*"Remind me in 15 seconds to check the oven"* or *"Remind me at 9:00 PM to swap the espresso gasket"*), Maya's core watcher claims the due reminder atomically in Relate, animates the floating Voice Orb into its speaking pose, plays a soft attention chime, and **speaks out loud automatically without the manager clicking the orb**:
-  > *"Hey, not to scare you, but you said I should remind you about something: Swap group-head #2 silicone gasket after closing flush tonight."*
+  When a timed `:Reminder` in `./data/memory.rl` reaches its `dueAt` timestamp (*"Remind me in 15 seconds to check the cooler"* or *"Remind me at 9:00 PM to swap the cooler gasket"*), Maya's core watcher claims the due reminder atomically in Relate, animates the floating Voice Orb into its speaking pose, plays a soft attention chime, and **speaks out loud automatically without the manager clicking the orb**:
+  > *"Hey, not to scare you, but you said I should remind you about something: Swap dairy display cooler #2 silicone door strip after closing tonight."*
 
 ---
 

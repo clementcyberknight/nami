@@ -160,7 +160,10 @@ export function InventoryPage() {
     return items.filter(
       (item) =>
         (category === ALL || item.category === category) &&
-        (needle === '' || item.name.toLowerCase().includes(needle)),
+        (needle === '' ||
+          item.name.toLowerCase().includes(needle) ||
+          item.sku.toLowerCase().includes(needle) ||
+          (item.barcode?.toLowerCase().includes(needle) ?? false)),
     );
   }, [items, query, category]);
 
@@ -186,7 +189,7 @@ export function InventoryPage() {
           <div className="flex items-center gap-2">
             <SearchInput
               label="Search products"
-              placeholder="Search products"
+              placeholder="Search name, SKU, or barcode"
               value={query}
               onChange={setQuery}
             />
@@ -237,7 +240,15 @@ export function InventoryPage() {
                           alt={item.name}
                           className="size-8 shrink-0 rounded-lg"
                         />
-                        <span className="text-body-2-medium text-text-primary">{item.name}</span>
+                        <div className="flex min-w-0 flex-col">
+                          <span className="truncate text-body-2-medium text-text-primary">
+                            {item.name}
+                          </span>
+                          <span className="truncate font-mono text-caption-2-regular text-text-tertiary">
+                            {item.sku}
+                            {item.barcode !== null ? ` · ${item.barcode}` : ''}
+                          </span>
+                        </div>
                       </div>
                     </TableCell>
                     <TableCell>

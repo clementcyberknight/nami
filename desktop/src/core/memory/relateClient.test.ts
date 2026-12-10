@@ -22,30 +22,30 @@ describe('RelateMemoryClient (official relatedb.ai agent-memory, bi-temporal, ve
         expect(initialBriefing.stats.toolCallAuditCount).toBeGreaterThanOrEqual(1);
         expect(client.findViolatingFactSlots()).toEqual([]);
 
-        // Bi-temporal audit on seeded supplier/primary-protein:
-        // Hudson Valley Farms became valid on 2026-12-07T00:00:00Z, but was recorded on 2026-12-09T08:15:00Z!
-        // On 2026-12-08T12:00:00Z, trueOn = Hudson Valley Farms, while believedOn = Creekstone Distributors!
+        // Bi-temporal audit on seeded supplier/primary-dairy:
+        // Valley Fresh Dairy & Bakery became valid on 2026-12-07T00:00:00Z, but was recorded on 2026-12-09T08:15:00Z!
+        // On 2026-12-08T12:00:00Z, trueOn = Valley Fresh Dairy & Bakery, while believedOn = Creekstone Dairy Distributors!
         const bitemporalAudit = await client.executeCommand({
           kind: 'query_slot_as_of',
-          slot: 'supplier/primary-protein',
+          slot: 'supplier/primary-dairy',
           asOfIso: '2026-12-08T12:00:00.000Z',
         });
 
-        expect(bitemporalAudit.summary).toContain('trueOn="Primary chicken & smash-burger beef supplier is Hudson Valley Farms');
-        expect(bitemporalAudit.summary).toContain('believedOn="Primary protein supplier is Creekstone Distributors');
+        expect(bitemporalAudit.summary).toContain('trueOn="Primary dairy & bakery supplier is Valley Fresh Dairy & Bakery');
+        expect(bitemporalAudit.summary).toContain('believedOn="Primary dairy supplier is Creekstone Dairy Distributors');
         expect(bitemporalAudit.matchedFacts.length).toBe(2);
 
         // Remember a superseding fact with episode provenance
         const supersededRes = await client.executeCommand({
           kind: 'remember_fact',
-          slot: 'supplier/primary-protein',
+          slot: 'supplier/primary-dairy',
           topic: 'Suppliers',
-          text: 'Switched protein deliveries to Ridgecrest Farms every Monday and Thursday at 7:00 AM.',
+          text: 'Switched dairy deliveries to Ridgecrest Farms every Monday and Thursday at 7:00 AM.',
           episodeKind: 'voice_turn',
-          evidenceText: 'Owner said over voice: switch protein to Ridgecrest Farms Mon & Thu 7 AM',
+          evidenceText: 'Owner said over voice: switch dairy to Ridgecrest Farms Mon & Thu 7 AM',
         });
 
-        expect(supersededRes.matchedFacts[0]?.supersededText).toContain('Hudson Valley Farms');
+        expect(supersededRes.matchedFacts[0]?.supersededText).toContain('Valley Fresh Dairy & Bakery');
         expect(client.findViolatingFactSlots()).toEqual([]);
 
         // Log a shift note that triggers a due reminder in 5 seconds, then claim it proactively
@@ -91,13 +91,13 @@ describe('RelateMemoryClient (official relatedb.ai agent-memory, bi-temporal, ve
 
         expect(searchRes.matchedGuests.some((g) => g.name === 'Amara Okafor')).toBe(true);
 
-        const proteinSearch = await reopened.executeCommand({
+        const dairySearch = await reopened.executeCommand({
           kind: 'search_memory',
-          query: 'poultry beef delivery vendor',
+          query: 'dairy milk delivery distributor',
         });
 
         expect(
-          proteinSearch.matchedFacts.some((f) => f.text.includes('Ridgecrest Farms')),
+          dairySearch.matchedFacts.some((f) => f.text.includes('Ridgecrest Farms')),
         ).toBe(true);
 
         reopened.close();

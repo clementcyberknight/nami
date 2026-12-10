@@ -84,6 +84,8 @@ export type SaveAiSdkSettingsInput = z.infer<typeof saveAiSdkSettingsInputSchema
 
 export const snapshotInventoryItemSchema = z.object({
   id: z.string(),
+  sku: z.string().optional(),
+  barcode: z.string().nullable().optional(),
   name: z.string(),
   category: z.string(),
   priceCents: z.number().int(),

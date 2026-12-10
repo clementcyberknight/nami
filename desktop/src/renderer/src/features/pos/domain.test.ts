@@ -4,11 +4,13 @@ import { addProductToLines, calculateOrderTotals, stepLineQuantity } from './dom
 
 const SAMPLE_ITEM: InventoryItem = {
   id: 'p1',
-  name: 'Grilled Chicken Bowl',
-  category: 'Mains',
+  sku: 'DRY-101',
+  barcode: '8901012001014',
+  name: 'Organic Whole Milk 1L',
+  category: 'Dairy & Fresh',
   priceCents: 1_450,
   quantity: 2,
-  unit: 'pcs',
+  unit: 'cartons',
   reorderLevel: 5,
   expiresOn: null,
   imageUrl: null,

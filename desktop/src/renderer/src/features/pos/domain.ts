@@ -50,6 +50,7 @@ export function addProductQuantityToLines(
       ...lines,
       {
         itemId: item.id,
+        sku: item.sku,
         name: item.name,
         unitPriceCents: item.priceCents,
         quantity: Math.min(item.quantity, safeQty),
@@ -90,6 +91,7 @@ export function setProductQuantityInLines(
       ...lines,
       {
         itemId: item.id,
+        sku: item.sku,
         name: item.name,
         unitPriceCents: item.priceCents,
         quantity: capped,

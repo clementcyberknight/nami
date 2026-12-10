@@ -94,7 +94,10 @@ export function SalesPage() {
     return sales.filter(
       (sale) =>
         (payment === 'all' || sale.payment === payment) &&
-        (needle === '' || sale.orderNumber.toLowerCase().includes(needle)),
+        (needle === '' ||
+          sale.orderNumber.toLowerCase().includes(needle) ||
+          (sale.customerName?.toLowerCase().includes(needle) ?? false) ||
+          (sale.cashierName?.toLowerCase().includes(needle) ?? false)),
     );
   }, [sales, payment, query]);
 
@@ -110,7 +113,12 @@ export function SalesPage() {
         title="Transactions"
         action={
           <div className="flex items-center gap-2">
-            <SearchInput label="Search orders" placeholder="Search order #" value={query} onChange={setQuery} />
+            <SearchInput
+              label="Search orders, customers, or cashiers"
+              placeholder="Search order #, customer, or cashier"
+              value={query}
+              onChange={setQuery}
+            />
             <Select
               aria-label="Payment method"
               value={payment}
@@ -134,6 +142,8 @@ export function SalesPage() {
               <TableColumn id="order" isRowHeader>
                 Order
               </TableColumn>
+              <TableColumn id="customer">Customer</TableColumn>
+              <TableColumn id="cashier">Cashier</TableColumn>
               <TableColumn id="date">Date</TableColumn>
               <TableColumn id="items">Items</TableColumn>
               <TableColumn id="payment">Payment</TableColumn>
@@ -146,6 +156,20 @@ export function SalesPage() {
                 <TableRow id={sale.id}>
                   <TableCell>
                     <span className="tabular-nums">{sale.orderNumber}</span>
+                  </TableCell>
+                  <TableCell>
+                    {sale.customerName !== undefined && sale.customerName !== '' ? (
+                      <span className="text-body-2-medium text-text-primary">{sale.customerName}</span>
+                    ) : (
+                      <span className="text-text-tertiary">Walk-in</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {sale.cashierName !== undefined && sale.cashierName !== '' ? (
+                      <span className="text-text-secondary">{sale.cashierName}</span>
+                    ) : (
+                      <span className="text-text-tertiary">—</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <span className="text-text-secondary tabular-nums">{DATE_TIME.format(new Date(sale.soldAt))}</span>

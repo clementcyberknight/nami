@@ -39,18 +39,23 @@ export function renderThermalReceiptHtml(receipt: ThermalReceiptPayload): string
   });
 
   const itemRows = receipt.lines
-    .map(
-      (line) => `
+    .map((line) => {
+      const skuLabel =
+        line.sku !== undefined && line.sku !== ''
+          ? `<span>${escapeHtml(line.sku)}</span>`
+          : '<span>each</span>';
+
+      return `
       <div class="item">
         <p class="item-name">${escapeHtml(line.name)}</p>
         <div class="grid-row">
-          <span>each</span>
+          ${skuLabel}
           <span class="qty">${String(line.quantity)}</span>
           <span class="money">${usd(line.unitPriceCents)}</span>
           <span class="money">${usd(line.lineTotalCents)}</span>
         </div>
-      </div>`,
-    )
+      </div>`;
+    })
     .join('');
 
   let splitRows = `<div class="pay-row"><span>AMOUNT TENDERED:</span><span>${usd(receipt.totalCents)}</span></div>`;
@@ -71,6 +76,11 @@ export function renderThermalReceiptHtml(receipt: ThermalReceiptPayload): string
       )
       .join('');
   }
+
+  const customerRow =
+    receipt.customerName !== undefined && receipt.customerName !== ''
+      ? `<div class="meta-row"><span>Customer: ${escapeHtml(receipt.customerName)}</span><span></span></div>`
+      : '';
 
   return `<!DOCTYPE html>
 <html>
@@ -102,6 +112,7 @@ export function renderThermalReceiptHtml(receipt: ThermalReceiptPayload): string
     <hr class="rule" />
     <div class="meta-row"><span>Date: ${escapeHtml(dateStr)}</span><span>Time: ${escapeHtml(timeStr)}</span></div>
     <div class="meta-row"><span>Receipt: ${escapeHtml(receipt.orderNumber)}</span><span>Cashier: ${escapeHtml(receipt.cashierName)}</span></div>
+    ${customerRow}
     <div class="meta-row"><span>Terminal: POS-01</span><span></span></div>
     <hr class="rule" />
     <div class="grid-head"><span>ITEM</span><span class="qty">QTY</span><span class="money">PRICE</span><span class="money">TOTAL</span></div>

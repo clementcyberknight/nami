@@ -5,6 +5,7 @@ import {
   makeBadge,
   readBoolean,
   readNumber,
+  readString,
   type AgentToolHandler,
 } from '../toolTypes';
 
@@ -19,13 +20,15 @@ export const handlePosOpenShift: AgentToolHandler = (ctx, args) => {
 
   const floatDollars = readNumber(args, 'opening_cash_dollars') ?? 200;
   const floatCents = dollarsToMinor(floatDollars);
-  ctx.operations.openShift(floatCents);
+  const cashierRaw = readString(args, 'cashier_name')?.trim();
+  const openedBy = cashierRaw !== undefined && cashierRaw !== '' ? cashierRaw : ctx.navigation.ownerName;
+  ctx.operations.openShift(floatCents, openedBy);
 
   return {
     ok: true,
-    message: `Opened a new POS shift with an opening cash drawer float of ${formatMoney(floatCents)}.`,
-    payload: { ok: true, openingCash: formatMoney(floatCents) },
-    badge: makeBadge(`Shift opened · ${formatMoney(floatCents)}`, 'lime'),
+    message: `Opened a new POS shift for ${openedBy} with an opening cash drawer float of ${formatMoney(floatCents)}.`,
+    payload: { ok: true, openedBy, openingCash: formatMoney(floatCents) },
+    badge: makeBadge(`Shift opened · ${openedBy}`, 'lime'),
   };
 };
 

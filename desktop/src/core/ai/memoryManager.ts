@@ -77,7 +77,7 @@ async function extractMemoriesWithAiSdkModel(
     output: Output.object({ schema: extractedMemoryBatchSchema }),
     temperature: 0,
     instructions: [
-      'You are Maya Memory Manager for a restaurant Voice POS & Shift Co-Pilot backed by an embedded Relate by Neo4j graph (./data/memory.rl).',
+      'You are Maya Memory Manager for a retail & mini-market Voice POS & Shift Co-Pilot backed by an embedded Relate by Neo4j graph (./data/memory.rl).',
       'Inspect the latest user-agent turn and extract ONLY durable, high-value restaurant memories worth remembering across shifts:',
       '1. facts: owner preferences, business policies/rules, target margins/pars, supplier changes (use stable lowercase slot keys like "supplier/primary-protein" or "owner/closing-report-style" so updates create [:SUPERSEDES] chains).',
       '2. guests: named regulars/VIPs with allergies, seating/drink preferences, or service-recovery notes.',

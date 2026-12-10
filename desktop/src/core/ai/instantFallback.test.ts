@@ -230,7 +230,7 @@ describe('runInstantAgentFallback (Vercel AI SDK core tools)', () => {
 
     try {
       const rememberReply = await runInstantAgentFallback(
-        'Remember that our primary protein supplier switched to Ridgecrest Farms on Mondays at 7 AM',
+        'Remember that our primary dairy supplier switched to Ridgecrest Farms on Mondays at 7 AM',
         buildSnapshot(),
         hooks,
         [],
@@ -262,7 +262,7 @@ describe('runInstantAgentFallback (Vercel AI SDK core tools)', () => {
 
       expect(orderForGuest).toContain('Grilled Chicken Bowl');
       expect(orderForGuest).toContain('Relate Guest Alert (Sarah Jenkins)');
-      expect(orderForGuest).toContain('peanut & shellfish allergy');
+      expect(orderForGuest).toContain('Peanut & shellfish allergy');
       expect(steps.some((s) => s.toolName === 'rememberBusinessFact')).toBe(true);
       expect(steps.some((s) => s.toolName === 'recallConnectedMemory')).toBe(true);
     } finally {

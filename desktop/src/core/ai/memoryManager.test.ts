@@ -79,20 +79,20 @@ describe('AI SDK 7 Memory Manager (Chatbot + Live Voice)', () => {
       expect(voiceGuestRes.matchedGuests[0]?.vipTier).toBe('vip');
       expect(voiceGuestRes.matchedGuests[0]?.allergies).toContain('sesame');
 
-      // Chat turn stating a primary protein supplier switch -> supersedes prior supplier fact
+      // Chat turn stating a primary dairy supplier switch -> supersedes prior supplier fact
       const chatFactRes = await ingestConversationTurnMemory({
         relateMemory: client,
         source: 'chat',
         userText:
-          'From now on our primary beef and chicken supplier is Meadowbrook Farms delivering Monday at 7 AM.',
-        assistantText: 'Understood, updated your primary protein supplier.',
+          'From now on our primary dairy supplier is Meadowbrook Farms delivering Monday at 7 AM.',
+        assistantText: 'Understood, updated your primary dairy supplier.',
         ownerName: 'Brain',
         businessName: 'Tablue',
       });
 
       expect(chatFactRes.matchedFacts.length).toBe(1);
-      expect(chatFactRes.matchedFacts[0]?.slot).toBe('supplier/primary-protein');
-      expect(chatFactRes.matchedFacts[0]?.supersededText).toContain('Hudson Valley Farms');
+      expect(chatFactRes.matchedFacts[0]?.slot).toBe('supplier/primary-dairy');
+      expect(chatFactRes.matchedFacts[0]?.supersededText).toContain('Valley Fresh Dairy & Bakery');
 
       // Explicit tool call flag prevents duplicate extraction
       const deduped = await ingestConversationTurnMemory({

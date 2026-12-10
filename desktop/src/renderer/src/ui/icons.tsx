@@ -345,6 +345,15 @@ export const HistoryIcon = outline(
   </>,
 );
 
+export const UsersIcon = outline(
+  <>
+    <circle cx="8.25" cy="7" r="2.75" />
+    <path d="M3.5 15.75C3.5 13.4 5.6 11.75 8.25 11.75C10.9 11.75 13 13.4 13 15.75" />
+    <path d="M13.25 5.25A2.25 2.25 0 0 1 13.25 9.25" />
+    <path d="M14.25 12C15.85 12.45 17 13.8 17 15.75" />
+  </>,
+);
+
 export function ResetIcon({ className, ...props }: IconProps) {
   return (
     <svg

@@ -73,6 +73,8 @@ function readFileAsDataUrl(file: File): Promise<string> {
 function AddItemForm({ onAdd }: { readonly onAdd: (item: NewInventoryItem) => void }) {
   const close = useModalClose();
   const [name, setName] = useState('');
+  const [sku, setSku] = useState('');
+  const [barcode, setBarcode] = useState('');
   const [category, setCategory] = useState('');
   const [price, setPrice] = useState('');
   const [quantity, setQuantity] = useState('');
@@ -130,6 +132,8 @@ function AddItemForm({ onAdd }: { readonly onAdd: (item: NewInventoryItem) => vo
     }
 
     onAdd({
+      sku: sku.trim(),
+      barcode: barcode.trim() === '' ? null : barcode.trim(),
       name: name.trim(),
       category: category.trim(),
       priceCents,
@@ -191,7 +195,7 @@ function AddItemForm({ onAdd }: { readonly onAdd: (item: NewInventoryItem) => vo
 
           <Input
             label="Product name"
-            placeholder="e.g. Grilled Chicken Bowl"
+            placeholder="e.g. Organic Whole Milk 1L"
             value={name}
             onChange={(value) => {
               setName(value);
@@ -204,8 +208,26 @@ function AddItemForm({ onAdd }: { readonly onAdd: (item: NewInventoryItem) => vo
 
           <div className="grid grid-cols-2 gap-3">
             <Input
+              label="SKU"
+              placeholder="e.g. DRY-101"
+              value={sku}
+              onChange={setSku}
+              hint="Auto-generated if blank"
+            />
+            <Input
+              label="Barcode / EAN"
+              placeholder="e.g. 8901012001014"
+              inputMode="numeric"
+              value={barcode}
+              onChange={setBarcode}
+              hint="Optional"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Input
               label="Category"
-              placeholder="e.g. Mains"
+              placeholder="e.g. Dairy & Fresh"
               value={category}
               onChange={(value) => {
                 setCategory(value);
@@ -216,7 +238,7 @@ function AddItemForm({ onAdd }: { readonly onAdd: (item: NewInventoryItem) => vo
             />
             <Input
               label="Selling price ($)"
-              placeholder="14.50"
+              placeholder="4.49"
               inputMode="decimal"
               value={price}
               onChange={(value) => {
@@ -243,7 +265,7 @@ function AddItemForm({ onAdd }: { readonly onAdd: (item: NewInventoryItem) => vo
             />
             <Input
               label="Unit"
-              placeholder="pcs, cups, kg"
+              placeholder="pcs, packs, btl, cartons"
               value={unit}
               onChange={(value) => {
                 setUnit(value);

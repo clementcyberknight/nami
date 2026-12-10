@@ -3,6 +3,7 @@ import { parseMajorToMinor } from '@pos/shared/money';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { Modal, ModalBody, ModalFooter, ModalHeader, useModalClose } from '@/components/base/modal/modal';
+import { useNavigation } from '@/features/shell/NavigationContext';
 import { formatCount, formatMoney, formatTime } from '@/lib/format';
 import { LockIcon, UnlockIcon } from '@/ui/icons';
 import { useStoreOperations } from '../StoreOperationsContext';
@@ -24,7 +25,7 @@ export function ShiftHeaderControl() {
                 Shift active
               </span>
               <span className="text-caption-1-medium text-text-primary tabular-nums">
-                Opened: {formatTime(activeShift.openedAt)}
+                {activeShift.openedBy} · {formatTime(activeShift.openedAt)}
               </span>
             </div>
             <Button
@@ -77,12 +78,23 @@ export function ShiftHeaderControl() {
 
 function OpenShiftModalContent() {
   const close = useModalClose();
+  const { ownerName } = useNavigation();
   const { openShift } = useStoreOperations();
+  const [cashierName, setCashierName] = useState(ownerName);
   const [floatInput, setFloatInput] = useState('200.00');
+  const [nameError, setNameError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    const trimmedName = cashierName.trim();
+
+    if (trimmedName === '') {
+      setNameError('Enter the cashier or staff name');
+
+      return;
+    }
+
     const cents = parseMajorToMinor(floatInput, 2, { allowEmptyAsZero: true });
 
     if (cents === null) {
@@ -91,15 +103,30 @@ function OpenShiftModalContent() {
       return;
     }
 
-    openShift(cents);
+    openShift(cents, trimmedName);
     close();
   };
 
   return (
     <>
-      <ModalHeader title="Open shift" description="Enter the starting cash in the drawer to begin taking POS orders." />
+      <ModalHeader
+        title="Open shift"
+        description="Enter who is running the register and the starting cash float to begin taking POS orders."
+      />
       <ModalBody>
         <form id={OPEN_FORM_ID} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+          <Input
+            label="Cashier / staff name"
+            placeholder="e.g. Devon Brooks"
+            value={cashierName}
+            onChange={(value) => {
+              setCashierName(value);
+              setNameError(null);
+            }}
+            isInvalid={nameError !== null}
+            errorMessage={nameError}
+            autoFocus
+          />
           <Input
             label="Opening cash float ($)"
             placeholder="200.00"
@@ -111,7 +138,6 @@ function OpenShiftModalContent() {
             }}
             isInvalid={error !== null}
             errorMessage={error}
-            autoFocus
           />
         </form>
       </ModalBody>
@@ -137,10 +163,14 @@ function CloseShiftModalContent() {
     <>
       <ModalHeader
         title="Close shift"
-        description={`Opened at ${formatTime(activeShift.openedAt)}. Review your drawer totals before closing.`}
+        description={`Opened by ${activeShift.openedBy} at ${formatTime(activeShift.openedAt)}. Review your drawer totals before closing.`}
       />
       <ModalBody>
         <dl className="flex flex-col gap-2.5 rounded-2xl border border-separator-border bg-background-secondary-default p-4 text-body-2-regular">
+          <div className="flex items-center justify-between">
+            <dt className="text-text-secondary">Cashier</dt>
+            <dd className="text-body-2-medium text-text-primary">{activeShift.openedBy}</dd>
+          </div>
           <div className="flex items-center justify-between">
             <dt className="text-text-secondary">Orders completed</dt>
             <dd className="text-body-2-medium text-text-primary tabular-nums">

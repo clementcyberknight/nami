@@ -89,7 +89,9 @@ export const handleInventoryGetSummary: AgentToolHandler = (ctx, args, now) => {
 
 export const handleInventoryAddProduct: AgentToolHandler = (ctx, args) => {
   const name = readString(args, 'name') ?? '';
-  const category = readString(args, 'category') ?? 'Mains';
+  const sku = readString(args, 'sku');
+  const barcode = readString(args, 'barcode');
+  const category = readString(args, 'category') ?? 'Pantry';
   const priceDollars = readNumber(args, 'price_dollars');
   const quantityRaw = readNumber(args, 'quantity');
   const unitRaw = readString(args, 'unit');
@@ -113,6 +115,8 @@ export const handleInventoryAddProduct: AgentToolHandler = (ctx, args) => {
     expiresRaw !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(expiresRaw) ? expiresRaw : null;
 
   ctx.inventory.addItem({
+    sku,
+    barcode: barcode ?? null,
     name,
     category,
     priceCents,

@@ -28,4 +28,9 @@ export interface Sale {
   readonly lines?: readonly SaleLineItem[];
   /** Present when paid across multiple channels. */
   readonly splitBreakdown?: SplitPaymentBreakdown;
+  /** Linked Relate customer key/name when a sale is attached to a customer. */
+  readonly customerKey?: string;
+  readonly customerName?: string;
+  /** Cashier / staff member who was running the shift when the sale was made. */
+  readonly cashierName?: string;
 }

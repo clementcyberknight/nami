@@ -72,6 +72,14 @@ export function ThermalReceiptPreview({ receipt }: ThermalReceiptPreviewProps) {
           <span>CASHIER</span>
           <span className="truncate text-text-primary">{receipt.cashierName}</span>
         </div>
+        {receipt.customerName !== undefined && receipt.customerName !== '' && (
+          <div className="flex items-center justify-between gap-2">
+            <span>CUSTOMER</span>
+            <span className="truncate text-caption-2-semibold text-text-primary">
+              {receipt.customerName}
+            </span>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-2">
           <span>TERMINAL</span>
           <span className="text-text-primary">POS-01</span>
@@ -91,7 +99,12 @@ export function ThermalReceiptPreview({ receipt }: ThermalReceiptPreviewProps) {
             key={line.itemId}
             className="grid grid-cols-[1fr_36px_64px_68px] items-baseline gap-1 text-caption-2-regular text-text-primary tabular-nums"
           >
-            <span className="truncate">{line.name}</span>
+            <div className="min-w-0">
+              <span className="block truncate">{line.name}</span>
+              {line.sku !== undefined && line.sku !== '' && (
+                <span className="block truncate text-[10px] text-text-tertiary">{line.sku}</span>
+              )}
+            </div>
             <span className="text-center">{line.quantity}</span>
             <span className="text-end text-text-secondary">
               {formatMoney(line.unitPriceCents)}

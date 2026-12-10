@@ -158,12 +158,12 @@ function seedTopicsAndCoreEntities(runner: RelateSchemaRunner, nowIso: string): 
      MERGE (owner:Entity:Staff {key: 'owner'})
      SET owner.entityKey = 'staff:owner', owner.name = 'Owner', owner.role = 'Owner'
      MERGE (owner)-[:OWNS]->(b)
-     MERGE (chef:Entity:Staff {key: 'elena-vance'})
-     SET chef.entityKey = 'staff:elena-vance', chef.name = 'Elena Vance', chef.role = 'Head Chef'
+     MERGE (manager:Entity:Staff {key: 'elena-vance'})
+     SET manager.entityKey = 'staff:elena-vance', manager.name = 'Elena Vance', manager.role = 'Store Manager'
      MERGE (lead:Entity:Staff {key: 'devon-brooks'})
-     SET lead.entityKey = 'staff:devon-brooks', lead.name = 'Devon Brooks', lead.role = 'Floor Lead'`,
+     SET lead.entityKey = 'staff:devon-brooks', lead.name = 'Devon Brooks', lead.role = 'Stock & Floor Lead'`,
     {
-      bName: 'Maya Kitchen',
+      bName: 'Maya Market',
       rev: '$25k – $100k / mo',
       team: '6–15 staff',
       now: nowIso,
@@ -182,28 +182,28 @@ function seedTopicsAndCoreEntities(runner: RelateSchemaRunner, nowIso: string): 
     {
       suppliers: [
         {
-          key: 'hudson-valley-farms',
-          name: 'Hudson Valley Farms',
-          category: 'Poultry & Beef',
-          contact: 'orders@hudsonvalleyfarms.local · (555) 214-8820',
+          key: 'valley-fresh-dairy',
+          name: 'Valley Fresh Dairy & Bakery',
+          category: 'Dairy & Fresh Bakery',
+          contact: 'orders@valleyfresh.local · (555) 214-8820',
           schedule: 'Tuesdays & Fridays before 8:00 AM',
-          notes: 'Primary free-range chicken & smash-burger beef grind; verify <38°F cold seal.',
+          notes: 'Primary organic milk, yogurt & sourdough supplier; verify <38°F cold-chain seal.',
         },
         {
-          key: 'oatside-roasters',
-          name: 'Oatside Roasters',
-          category: 'Coffee & Barista Oat Milk',
-          contact: 'wholesale@oatsideroasters.local · (555) 390-1142',
+          key: 'metro-beverage-co',
+          name: 'Metro Beverage Distributors',
+          category: 'Cold Brew, Water & Juices',
+          contact: 'wholesale@metrobev.local · (555) 390-1142',
           schedule: 'Mondays & Thursdays 8:00 AM',
-          notes: 'Supplies espresso roast and barista oat milk cases.',
+          notes: 'Supplies cold brew cans, sparkling water 6-packs, and pressed juice cases.',
         },
         {
-          key: 'bayshore-produce',
-          name: 'Bayshore Produce',
-          category: 'Organic Greens & Yuzu',
-          contact: 'dispatch@bayshoreproduce.local · (555) 802-4419',
-          schedule: 'Daily 6:30 AM',
-          notes: 'Little Gem lettuce, fresh herbs, and yuzu citrus.',
+          key: 'apex-household-pantry',
+          name: 'Apex Household & Pantry',
+          category: 'Pantry, Snacks & Paper Goods',
+          contact: 'dispatch@apexwholesale.local · (555) 802-4419',
+          schedule: 'Wednesdays 6:30 AM',
+          notes: 'Olive oil, jasmine rice, kettle chips, and recycled paper towel packs.',
         },
       ],
     },
@@ -217,67 +217,67 @@ function seedFactsAndEpisodes(runner: RelateSchemaRunner): void {
   const t1Record = '2026-12-09T08:15:00.000Z';
   const t2Record = '2026-12-09T10:30:00.000Z';
 
-  const oldBeefText =
-    'Primary protein supplier is Creekstone Distributors (Wednesday afternoon delivery).';
+  const oldDairyText =
+    'Primary dairy supplier is Creekstone Dairy Distributors (Wednesday afternoon delivery).';
 
-  const newBeefText =
-    'Primary chicken & smash-burger beef supplier is Hudson Valley Farms — deliveries Tue & Fri before 8:00 AM; always check cold-chain seal.';
+  const newDairyText =
+    'Primary dairy & bakery supplier is Valley Fresh Dairy & Bakery — deliveries Tue & Fri before 8:00 AM; always check cold-chain seal.';
 
   const prefText =
-    'Owner prefers shift briefings summarized with cash drawer variance first, top category revenue second, and vendor/equipment alerts third.';
+    'Owner prefers shift briefings summarized with cash drawer variance first, top category revenue second, and vendor/cooler alerts third.';
 
-  const compText =
-    'Floor leads may comp up to $25 for guest service recovery without owner PIN, provided a guest note is logged in Maya.';
+  const returnPolicyText =
+    'Floor leads may process returns or issue up to $25 in store credit without owner PIN, provided a receipt or customer note is logged in Maya.';
 
-  const prepText =
-    'Weekday lunch par is 30 Grilled Chicken Bowls prepped by 11:15 AM; restock alert threshold is 8 bowls.';
+  const restockParText =
+    'Weekday opening par is 30 cartons of Organic Whole Milk 1L stocked by 8:30 AM; reorder alert threshold is 8 cartons.';
 
   runner.query(
     `MATCH (owner:Staff {key: 'owner'}), (tSup:Topic {name: 'Suppliers'}),
            (tPref:Topic {name: 'OwnerPreferences'}), (tFoh:Topic {name: 'FrontOfHouse'}),
-           (tKit:Topic {name: 'Kitchen'}), (hvf:Supplier {key: 'hudson-valley-farms'})
+           (tInv:Topic {name: 'Inventory'}), (vfd:Supplier {key: 'valley-fresh-dairy'})
      CREATE (ep0:Episode {
        id: 'ep-seed-01',
        session: 'seed',
        kind: 'seed',
        at: datetime($t0Record),
-       text: 'Initial vendor onboarding note for Creekstone Distributors'
+       text: 'Initial distributor onboarding note for Creekstone Dairy Distributors'
      })
      CREATE (ep1:Episode {
        id: 'ep-seed-02',
        session: 'seed',
        kind: 'voice_turn',
        at: datetime($t1Record),
-       text: 'Owner voice briefing: switched primary protein to Hudson Valley Farms effective Dec 7, plus briefing and comp SOPs'
+       text: 'Owner voice briefing: switched primary dairy to Valley Fresh Dairy & Bakery effective Dec 7, plus briefing and return SOPs'
      })
      CREATE (ep2:Episode {
        id: 'ep-seed-03',
        session: 'seed',
        kind: 'chat_turn',
        at: datetime($t2Record),
-       text: 'Head Chef set weekday lunch prep par for Grilled Chicken Bowls'
+       text: 'Store Manager set weekday opening shelf par for Organic Whole Milk 1L'
      })
-     MERGE (ep1)-[:MENTIONS]->(hvf)
+     MERGE (ep1)-[:MENTIONS]->(vfd)
      MERGE (ep1)-[:MENTIONS]->(owner)
      CREATE (fOld:Fact {
-       id: 'fact-seed-beef-old',
-       slot: 'supplier/primary-protein',
-       text: $oldBeefText,
+       id: 'fact-seed-dairy-old',
+       slot: 'supplier/primary-dairy',
+       text: $oldDairyText,
        validFrom: datetime($t0Valid),
        validTo: datetime($t1Valid),
        recordedAt: datetime($t0Record),
        closedAt: datetime($t1Record),
-       embedding: vector($oldBeefVec, ${String(FACT_VECTOR_DIMENSIONS)}, FLOAT32)
+       embedding: vector($oldDairyVec, ${String(FACT_VECTOR_DIMENSIONS)}, FLOAT32)
      })
      CREATE (fNew:Fact {
-       id: 'fact-seed-beef-current',
-       slot: 'supplier/primary-protein',
-       text: $newBeefText,
+       id: 'fact-seed-dairy-current',
+       slot: 'supplier/primary-dairy',
+       text: $newDairyText,
        validFrom: datetime($t1Valid),
        validTo: null,
        recordedAt: datetime($t1Record),
        closedAt: null,
-       embedding: vector($newBeefVec, ${String(FACT_VECTOR_DIMENSIONS)}, FLOAT32)
+       embedding: vector($newDairyVec, ${String(FACT_VECTOR_DIMENSIONS)}, FLOAT32)
      })
      CREATE (fPref:Fact {
        id: 'fact-seed-owner-briefing',
@@ -289,60 +289,60 @@ function seedFactsAndEpisodes(runner: RelateSchemaRunner): void {
        closedAt: null,
        embedding: vector($prefVec, ${String(FACT_VECTOR_DIMENSIONS)}, FLOAT32)
      })
-     CREATE (fComp:Fact {
-       id: 'fact-seed-comp-policy',
-       slot: 'policy/service-recovery-comp',
-       text: $compText,
+     CREATE (fReturn:Fact {
+       id: 'fact-seed-return-policy',
+       slot: 'policy/return-exchange',
+       text: $returnPolicyText,
        validFrom: datetime($t1Record),
        validTo: null,
        recordedAt: datetime($t1Record),
        closedAt: null,
-       embedding: vector($compVec, ${String(FACT_VECTOR_DIMENSIONS)}, FLOAT32)
+       embedding: vector($returnPolicyVec, ${String(FACT_VECTOR_DIMENSIONS)}, FLOAT32)
      })
-     CREATE (fPrep:Fact {
-       id: 'fact-seed-lunch-par',
-       slot: 'kitchen/lunch-prep-par',
-       text: $prepText,
+     CREATE (fPar:Fact {
+       id: 'fact-seed-milk-par',
+       slot: 'inventory/milk-restock-par',
+       text: $restockParText,
        validFrom: datetime($t2Record),
        validTo: null,
        recordedAt: datetime($t2Record),
        closedAt: null,
-       embedding: vector($prepVec, ${String(FACT_VECTOR_DIMENSIONS)}, FLOAT32)
+       embedding: vector($restockParVec, ${String(FACT_VECTOR_DIMENSIONS)}, FLOAT32)
      })
      MERGE (fOld)-[:FROM]->(ep0)
      MERGE (fNew)-[:FROM]->(ep1)
      MERGE (fPref)-[:FROM]->(ep1)
-     MERGE (fComp)-[:FROM]->(ep1)
-     MERGE (fPrep)-[:FROM]->(ep2)
+     MERGE (fReturn)-[:FROM]->(ep1)
+     MERGE (fPar)-[:FROM]->(ep2)
      MERGE (owner)-[:LOGGED]->(fOld)
      MERGE (fOld)-[:ABOUT]->(tSup)
      MERGE (owner)-[:LOGGED]->(fNew)
      MERGE (fNew)-[:ABOUT]->(tSup)
-     MERGE (fNew)-[:ABOUT]->(hvf)
-     MERGE (fNew)-[:MENTIONS]->(hvf)
+     MERGE (fNew)-[:ABOUT]->(vfd)
+     MERGE (fNew)-[:MENTIONS]->(vfd)
      MERGE (fNew)-[:SUPERSEDES]->(fOld)
      MERGE (owner)-[:LOGGED]->(fPref)
      MERGE (fPref)-[:ABOUT]->(tPref)
-     MERGE (owner)-[:LOGGED]->(fComp)
-     MERGE (fComp)-[:ABOUT]->(tFoh)
-     MERGE (owner)-[:LOGGED]->(fPrep)
-     MERGE (fPrep)-[:ABOUT]->(tKit)`,
+     MERGE (owner)-[:LOGGED]->(fReturn)
+     MERGE (fReturn)-[:ABOUT]->(tFoh)
+     MERGE (owner)-[:LOGGED]->(fPar)
+     MERGE (fPar)-[:ABOUT]->(tInv)`,
     {
       t0Valid,
       t0Record,
       t1Valid,
       t1Record,
       t2Record,
-      oldBeefText,
-      newBeefText,
+      oldDairyText,
+      newDairyText,
       prefText,
-      compText,
-      prepText,
-      oldBeefVec: computeSemanticVector16(oldBeefText),
-      newBeefVec: computeSemanticVector16(newBeefText),
+      returnPolicyText,
+      restockParText,
+      oldDairyVec: computeSemanticVector16(oldDairyText),
+      newDairyVec: computeSemanticVector16(newDairyText),
       prefVec: computeSemanticVector16(prefText),
-      compVec: computeSemanticVector16(compText),
-      prepVec: computeSemanticVector16(prepText),
+      returnPolicyVec: computeSemanticVector16(returnPolicyText),
+      restockParVec: computeSemanticVector16(restockParText),
     },
   );
 }
@@ -357,40 +357,40 @@ function seedGuestsNotesAndReminders(
      MERGE (g1:Entity:Guest {key: 'sarah-jenkins'})
      SET g1.entityKey = 'guest:sarah-jenkins',
          g1.name = 'Sarah Jenkins',
-         g1.allergies = 'SEVERE peanut & shellfish allergy — dedicated clean tongs and prep board',
-         g1.preferences = 'Window booth #4, Sparkling Yuzu no ice, Grilled Chicken Bowl dressing on side',
+         g1.allergies = 'Peanut & shellfish allergy — bag nut-free bakery items separately',
+         g1.preferences = 'Organic Whole Milk 1L, Artisan Sourdough Loaf, paper bags only',
          g1.vipTier = 'vip',
-         g1.recoveryContext = 'Waited 22 min last Friday; comp a Matcha Cold Foam on her next visit',
+         g1.recoveryContext = 'Shorted 1 sourdough loaf on Friday pickup; apply $5 store credit on next visit',
          g1.updatedAt = $t2Record
      MERGE (g1)-[:ABOUT]->(tVip)
      MERGE (g2:Entity:Guest {key: 'marcus-vance'})
      SET g2.entityKey = 'guest:marcus-vance',
          g2.name = 'Marcus Vance',
-         g2.allergies = 'Dairy intolerance (oat milk only, no butter on bun)',
-         g2.preferences = 'Iced Oat Latte double shot and Double Smash Burger no cheese',
+         g2.allergies = 'Dairy sensitivity (prefers oat/non-dairy beverages)',
+         g2.preferences = 'Cold Brew Coffee 330ml 6-packs and Sea Salt Kettle Chips',
          g2.vipTier = 'owner_circle',
-         g2.recoveryContext = 'Neighborhood regular & friend of owner; always print itemized thermal receipt',
+         g2.recoveryContext = 'Neighborhood regular & friend of owner; always print itemized thermal receipt with SKU',
          g2.updatedAt = $t2Record
      MERGE (g2)-[:ABOUT]->(tVip)`,
     { t2Record },
   );
 
   runner.query(
-    `MATCH (chef:Staff {key: 'elena-vance'}), (lead:Staff {key: 'devon-brooks'}),
+    `MATCH (manager:Staff {key: 'elena-vance'}), (lead:Staff {key: 'devon-brooks'}),
            (owner:Staff {key: 'owner'}),
-           (tSup:Topic {name: 'Suppliers'}), (tKit:Topic {name: 'Kitchen'}),
-           (oat:Supplier {key: 'oatside-roasters'}),
+           (tSup:Topic {name: 'Suppliers'}), (tInv:Topic {name: 'Inventory'}),
+           (metro:Supplier {key: 'metro-beverage-co'}),
            (ep1:Episode {id: 'ep-seed-02'}), (ep2:Episode {id: 'ep-seed-03'})
      CREATE (n1:Note {
-       id: 'note-seed-oatside-short',
-       text: 'Oatside Roasters shorted 1 case of barista oat milk on morning invoice #OR-418; driver signed shortage slip.',
+       id: 'note-seed-metro-short',
+       text: 'Metro Beverage Distributors shorted 1 case of Cold Brew Coffee 330ml on morning invoice #MB-418; driver signed shortage slip.',
        severity: 'warning',
-       shiftLabel: 'Morning Prep',
+       shiftLabel: 'Morning Receiving',
        createdAt: $t1Record
      })
      CREATE (r1:Reminder {
-       id: 'rem-seed-oatside-credit',
-       text: 'Verify $38 credit from Oatside Roasters for shorted oat milk case on invoice #OR-418 before Monday order.',
+       id: 'rem-seed-metro-credit',
+       text: 'Verify $38 credit from Metro Beverage Distributors for shorted cold brew case on invoice #MB-418 before Monday order.',
        status: 'open',
        dueText: 'Tomorrow 9:00 AM',
        dueAt: null,
@@ -401,24 +401,24 @@ function seedGuestsNotesAndReminders(
      })
      MERGE (n1)-[:FROM]->(ep1)
      MERGE (r1)-[:FROM]->(ep1)
-     MERGE (chef)-[:LOGGED]->(n1)
+     MERGE (manager)-[:LOGGED]->(n1)
      MERGE (n1)-[:ABOUT]->(tSup)
-     MERGE (n1)-[:MENTIONS]->(oat)
+     MERGE (n1)-[:MENTIONS]->(metro)
      MERGE (n1)-[:TRIGGERS]->(r1)
-     MERGE (chef)-[:LOGGED]->(r1)
+     MERGE (manager)-[:LOGGED]->(r1)
      MERGE (r1)-[:ASSIGNED_TO]->(owner)
      MERGE (r1)-[:ABOUT]->(tSup)
 
      CREATE (n2:Note {
-       id: 'note-seed-espresso-gasket',
-       text: 'Espresso group-head #2 gasket showed slight pressure drop at 9:45 AM peak; spare silicone gasket is in drawer B.',
+       id: 'note-seed-cooler-gasket',
+       text: 'Dairy display cooler #2 door gasket showed slight condensation leak at 9:45 AM; spare silicone strip is in stockroom drawer B.',
        severity: 'info',
-       shiftLabel: 'Morning Service',
+       shiftLabel: 'Morning Shift',
        createdAt: $t2Record
      })
      CREATE (r2:Reminder {
-       id: 'rem-seed-espresso-gasket',
-       text: 'Swap group-head #2 silicone gasket after closing flush tonight.',
+       id: 'rem-seed-cooler-gasket',
+       text: 'Swap dairy display cooler #2 silicone door strip after closing tonight.',
        status: 'open',
        dueText: 'Tonight 10:00 PM',
        dueAt: null,
@@ -430,11 +430,11 @@ function seedGuestsNotesAndReminders(
      MERGE (n2)-[:FROM]->(ep2)
      MERGE (r2)-[:FROM]->(ep2)
      MERGE (lead)-[:LOGGED]->(n2)
-     MERGE (n2)-[:ABOUT]->(tKit)
+     MERGE (n2)-[:ABOUT]->(tInv)
      MERGE (n2)-[:TRIGGERS]->(r2)
      MERGE (lead)-[:LOGGED]->(r2)
      MERGE (r2)-[:ASSIGNED_TO]->(lead)
-     MERGE (r2)-[:ABOUT]->(tKit)`,
+     MERGE (r2)-[:ABOUT]->(tInv)`,
     { t1Record, t2Record },
   );
 }
@@ -449,14 +449,14 @@ export function seedConnectedRestaurantGraph(runner: RelateSchemaRunner): void {
 
   runner.recordToolCallAuditInTx({
     tool: 'seed_graph',
-    ask: 'Initialize canonical Relate 1.6.0 restaurant memory graph',
+    ask: 'Initialize canonical Relate 1.6.0 retail memory graph',
     status: 'committed',
     rows: 4,
     touchedFactIds: [
-      'fact-seed-beef-current',
+      'fact-seed-dairy-current',
       'fact-seed-owner-briefing',
-      'fact-seed-comp-policy',
-      'fact-seed-lunch-par',
+      'fact-seed-return-policy',
+      'fact-seed-milk-par',
     ],
   });
 }

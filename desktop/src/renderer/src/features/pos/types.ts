@@ -16,6 +16,7 @@ export type { SinglePaymentMethod, SplitPaymentBreakdown };
 
 export interface OrderLine {
   readonly itemId: string;
+  readonly sku?: string | undefined;
   readonly name: string;
   readonly unitPriceCents: number;
   readonly quantity: number;
@@ -27,6 +28,15 @@ export interface OrderTotals {
   readonly subtotalCents: number;
   readonly taxCents: number;
   readonly totalCents: number;
+}
+
+export interface LinkedSaleCustomer {
+  readonly key: string;
+  readonly name: string;
+  readonly vipTier?: 'regular' | 'vip' | 'owner_circle' | undefined;
+  readonly allergies?: string | undefined;
+  readonly preferences?: string | undefined;
+  readonly recoveryContext?: string | undefined;
 }
 
 export type CompletedOrderReceipt = ThermalReceiptPayload;

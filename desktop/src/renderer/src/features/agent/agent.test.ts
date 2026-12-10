@@ -59,6 +59,8 @@ function createHarness() {
   let items: InventoryItem[] = [
     {
       id: 'i1',
+      sku: 'DRY-101',
+      barcode: '8901012001014',
       name: 'Grilled Chicken Bowl',
       category: 'Mains',
       priceCents: 1_450,
@@ -70,6 +72,8 @@ function createHarness() {
     },
     {
       id: 'i2',
+      sku: 'BEV-201',
+      barcode: '8901012002011',
       name: 'Iced Oat Latte',
       category: 'Drinks',
       priceCents: 525,
@@ -81,6 +85,8 @@ function createHarness() {
     },
     {
       id: 'i3',
+      sku: 'BEV-202',
+      barcode: '8901012002028',
       name: 'Iced Matcha Latte',
       category: 'Drinks',
       priceCents: 575,
@@ -108,9 +114,16 @@ function createHarness() {
 
   let taxRateBps = 800;
 
-  let activeShift: { id: string; openedAt: string; openingCashCents: number; salesIds: string[] } | null = {
+  let activeShift: {
+    id: string;
+    openedAt: string;
+    openedBy: string;
+    openingCashCents: number;
+    salesIds: string[];
+  } | null = {
     id: 'shift-1',
     openedAt: '2026-12-09T09:00:00.000Z',
+    openedBy: 'Alex',
     openingCashCents: 20_000,
     salesIds: [],
   };
@@ -193,7 +206,9 @@ function createHarness() {
       getItemHistory: (itemId) => history.filter((e) => e.itemId === itemId),
       addItem: (item: NewInventoryItem) => {
         const id = `i${String(items.length + 1)}`;
-        items = [{ ...item, id }, ...items];
+        const sku = item.sku !== undefined && item.sku !== '' ? item.sku : `SKU-${String(items.length + 1)}`;
+        const barcode = item.barcode ?? null;
+        items = [{ ...item, id, sku, barcode }, ...items];
         history = [
           {
             id: `hist-${String(history.length + 1)}`,
@@ -310,10 +325,11 @@ function createHarness() {
       get activeShift() {
         return activeShift;
       },
-      openShift: (openingCashCents) => {
+      openShift: (openingCashCents, openedBy) => {
         activeShift = {
           id: 'shift-new',
           openedAt: '2026-12-09T12:00:00.000Z',
+          openedBy: openedBy ?? 'Alex',
           openingCashCents,
           salesIds: [],
         };
@@ -376,6 +392,8 @@ function createHarness() {
       get totals() {
         return calculateOrderTotals(lines, taxRateBps);
       },
+      selectedCustomer: null,
+      selectCustomer: () => undefined,
       get payment() {
         return payment;
       },
@@ -573,6 +591,14 @@ describe('candidate disambiguation & matching', () => {
     );
 
     expect(exact?.id).toBe('i1');
+  });
+
+  it('matches products exactly by SKU or barcode', () => {
+    const harness = createHarness();
+    const items = harness.getController().inventory.items;
+
+    expect(matchInventoryProducts(items, 'BEV-201').exact?.id).toBe('i2');
+    expect(matchInventoryProducts(items, '8901012002028').exact?.id).toBe('i3');
   });
 });
 

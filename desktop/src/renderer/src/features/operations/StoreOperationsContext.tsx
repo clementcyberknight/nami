@@ -9,6 +9,7 @@ import type {
   SaleStatus,
   SplitPaymentBreakdown,
 } from '@/features/sales/types';
+import { useNavigation } from '@/features/shell/NavigationContext';
 
 interface MutableSale {
   id: string;
@@ -20,11 +21,15 @@ interface MutableSale {
   totalCents: number;
   lines?: readonly SaleLineItem[];
   splitBreakdown?: SplitPaymentBreakdown;
+  customerKey?: string;
+  customerName?: string;
+  cashierName?: string;
 }
 
 export interface ActiveShift {
   readonly id: string;
   readonly openedAt: string;
+  readonly openedBy: string;
   readonly openingCashCents: number;
   readonly salesIds: readonly string[];
 }
@@ -35,6 +40,9 @@ export interface RecordSaleInput {
   readonly itemCount: number;
   readonly lines: readonly SaleLineItem[];
   readonly splitBreakdown?: SplitPaymentBreakdown;
+  readonly customerKey?: string;
+  readonly customerName?: string;
+  readonly cashierName?: string;
 }
 
 export interface ShiftSummary {
@@ -51,7 +59,7 @@ export interface StoreOperationsContextValue {
   readonly taxRateBps: number;
   readonly setTaxRateBps: (bps: number) => void;
   readonly activeShift: ActiveShift | null;
-  readonly openShift: (openingCashCents: number) => void;
+  readonly openShift: (openingCashCents: number, openedBy?: string) => void;
   readonly closeShift: () => void;
   readonly shiftSummary: ShiftSummary;
   readonly recordedSales: readonly Sale[];
@@ -64,11 +72,13 @@ const StoreOperationsContext = createContext<StoreOperationsContextValue | null>
 
 export function StoreOperationsProvider({ children }: { readonly children: ReactNode }) {
   const { deductStock, restoreStock } = useInventory();
+  const { ownerName } = useNavigation();
   const [taxRateBps, setTaxRateBps] = useState<number>(TAX_RATE_BPS);
 
   const [activeShift, setActiveShift] = useState<ActiveShift | null>(() => ({
     id: 'shift-initial',
     openedAt: new Date().toISOString(),
+    openedBy: ownerName.trim() !== '' ? ownerName.trim() : 'Owner',
     openingCashCents: 20_000,
     salesIds: [],
   }));
@@ -77,14 +87,25 @@ export function StoreOperationsProvider({ children }: { readonly children: React
   const [refundedSaleIds, setRefundedSaleIds] = useState<ReadonlySet<string>>(() => new Set());
   const nextOrderSequence = useRef(1049);
 
-  const openShift = useCallback((openingCashCents: number): void => {
-    setActiveShift({
-      id: crypto.randomUUID(),
-      openedAt: new Date().toISOString(),
-      openingCashCents,
-      salesIds: [],
-    });
-  }, []);
+  const openShift = useCallback(
+    (openingCashCents: number, openedBy?: string): void => {
+      const normalizedName =
+        openedBy !== undefined && openedBy.trim() !== ''
+          ? openedBy.trim()
+          : ownerName.trim() !== ''
+            ? ownerName.trim()
+            : 'Owner';
+
+      setActiveShift({
+        id: crypto.randomUUID(),
+        openedAt: new Date().toISOString(),
+        openedBy: normalizedName,
+        openingCashCents,
+        salesIds: [],
+      });
+    },
+    [ownerName],
+  );
 
   const closeShift = useCallback((): void => {
     setActiveShift(null);
@@ -110,6 +131,21 @@ export function StoreOperationsProvider({ children }: { readonly children: React
         sale.splitBreakdown = input.splitBreakdown;
       }
 
+      if (input.customerKey !== undefined && input.customerKey !== '') {
+        sale.customerKey = input.customerKey;
+      }
+
+      if (input.customerName !== undefined && input.customerName !== '') {
+        sale.customerName = input.customerName;
+      }
+
+      const resolvedCashier =
+        input.cashierName !== undefined && input.cashierName.trim() !== ''
+          ? input.cashierName.trim()
+          : (activeShift?.openedBy ?? (ownerName.trim() !== '' ? ownerName.trim() : 'Owner'));
+
+      sale.cashierName = resolvedCashier;
+
       deductStock(input.lines.map((line) => ({ itemId: line.itemId, quantity: line.quantity })));
       setRecordedSales((current) => [sale, ...current]);
       setActiveShift((current) =>
@@ -118,7 +154,7 @@ export function StoreOperationsProvider({ children }: { readonly children: React
 
       return sale;
     },
-    [deductStock],
+    [activeShift?.openedBy, deductStock, ownerName],
   );
 
   const refundSale = useCallback(

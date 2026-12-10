@@ -14,6 +14,8 @@ export type StockStatus = (typeof STOCK_STATUSES)[number];
 /** Money is integer minor units (cents), per AGENTS.md §2.C. */
 export interface InventoryItem {
   readonly id: string;
+  readonly sku: string;
+  readonly barcode: string | null;
   readonly name: string;
   readonly category: string;
   readonly priceCents: number;
@@ -28,7 +30,10 @@ export interface InventoryItem {
   readonly imageUrl: string | null;
 }
 
-export type NewInventoryItem = Omit<InventoryItem, 'id'>;
+export type NewInventoryItem = Omit<InventoryItem, 'id' | 'sku' | 'barcode'> & {
+  readonly sku?: string | undefined;
+  readonly barcode?: string | null | undefined;
+};
 
 export interface RestockItemInput {
   readonly itemId: string;

@@ -1,4 +1,5 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useRelateMemory } from '@/api/useRelateMemory';
 import { Input } from '@/components/base/input/input';
 import { Tag, TagGroup } from '@/components/base/tag-group/tag-group';
 import { useInventory, type InventoryItem } from '@/features/inventory';
@@ -20,10 +21,14 @@ export function PosPage() {
   const { items } = useInventory();
   const { taxRateBps, activeShift } = useStoreOperations();
   const { posSearchQuery, setPosSearchQuery, posCategory, setPosCategory } = useNavigation();
+  const { memoryBriefing, executeMemoryCommand } = useRelateMemory();
+  const [isSavingCustomer, setIsSavingCustomer] = useState(false);
 
   const {
     lines,
     totals,
+    selectedCustomer,
+    selectCustomer,
     payment,
     splitBreakdown,
     splitModalOpen,
@@ -59,7 +64,9 @@ export function PosPage() {
         (activeCategory === ALL_CATEGORY || item.category === activeCategory) &&
         (needle === '' ||
           item.name.toLowerCase().includes(needle) ||
-          item.category.toLowerCase().includes(needle)),
+          item.category.toLowerCase().includes(needle) ||
+          item.sku.toLowerCase().includes(needle) ||
+          (item.barcode?.toLowerCase().includes(needle) ?? false)),
     );
   }, [items, activeCategory, posSearchQuery]);
 
@@ -84,8 +91,60 @@ export function PosPage() {
     chargeOrder();
   }, [chargeOrder]);
 
+  const handleCreateCustomer = useCallback(
+    async (name: string, preferences: string): Promise<void> => {
+      setIsSavingCustomer(true);
+
+      try {
+        const command =
+          preferences !== ''
+            ? { kind: 'upsert_guest' as const, name, preferences }
+            : { kind: 'upsert_guest' as const, name };
+
+        const result = await executeMemoryCommand(command);
+
+        if (result.ok) {
+          const saved = result.data.matchedGuests[0];
+
+          if (saved !== undefined) {
+            selectCustomer({
+              key: saved.key,
+              name: saved.name,
+              vipTier: saved.vipTier,
+              allergies: saved.allergies,
+              preferences: saved.preferences,
+              recoveryContext: saved.recoveryContext,
+            });
+          }
+        }
+      } finally {
+        setIsSavingCustomer(false);
+      }
+    },
+    [executeMemoryCommand, selectCustomer],
+  );
+
   const handleSearchKeyDown = (event: { readonly key: string; readonly preventDefault: () => void }): void => {
     if (event.key !== 'Enter') return;
+    const needle = posSearchQuery.trim().toLowerCase();
+
+    const exactScanMatch =
+      needle !== ''
+        ? items.find(
+            (item) =>
+              item.quantity > (quantityByItemId.get(item.id) ?? 0) &&
+              (item.sku.toLowerCase() === needle || item.barcode?.toLowerCase() === needle),
+          )
+        : undefined;
+
+    if (exactScanMatch !== undefined) {
+      event.preventDefault();
+      handleSelectProduct(exactScanMatch);
+      setPosSearchQuery('');
+
+      return;
+    }
+
     const firstAvailable = filteredItems.find((item) => item.quantity > (quantityByItemId.get(item.id) ?? 0));
 
     if (filteredItems.length === 1 && firstAvailable !== undefined) {
@@ -163,6 +222,11 @@ export function PosPage() {
         totals={totals}
         taxRateBps={taxRateBps}
         shiftOpen={activeShift !== null}
+        customers={memoryBriefing?.guests ?? []}
+        selectedCustomer={selectedCustomer}
+        isSavingCustomer={isSavingCustomer}
+        onSelectCustomer={selectCustomer}
+        onCreateCustomer={handleCreateCustomer}
         payment={payment}
         splitBreakdown={splitBreakdown}
         lastReceipt={lastReceipt}

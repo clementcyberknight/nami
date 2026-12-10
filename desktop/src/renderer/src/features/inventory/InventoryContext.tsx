@@ -48,6 +48,23 @@ function seedInitialHistory(
   }));
 }
 
+function generateFallbackSku(category: string, name: string): string {
+  const prefix =
+    category
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .slice(0, 3)
+      .toUpperCase() ||
+    name
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .slice(0, 3)
+      .toUpperCase() ||
+    'SKU';
+
+  const suffix = String(Math.floor(100 + Math.random() * 900));
+
+  return `${prefix}-${suffix}`;
+}
+
 export function InventoryProvider({ children }: { readonly children: ReactNode }) {
   const [initialSeed] = useState(() => {
     const now = new Date();
@@ -72,7 +89,23 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
   const addItem = useCallback((item: NewInventoryItem): void => {
     const id = crypto.randomUUID();
     const nowIso = new Date().toISOString();
-    const created: InventoryItem = { ...item, id };
+
+    const normalizedSku =
+      item.sku !== undefined && item.sku.trim() !== ''
+        ? item.sku.trim().toUpperCase()
+        : generateFallbackSku(item.category, item.name);
+
+    const normalizedBarcode =
+      item.barcode !== undefined && item.barcode !== null && item.barcode.trim() !== ''
+        ? item.barcode.trim()
+        : null;
+
+    const created: InventoryItem = {
+      ...item,
+      id,
+      sku: normalizedSku,
+      barcode: normalizedBarcode,
+    };
 
     const entry: InventoryHistoryEntry = {
       id: crypto.randomUUID(),

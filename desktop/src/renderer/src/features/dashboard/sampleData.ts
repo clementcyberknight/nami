@@ -11,27 +11,27 @@ import type { DashboardData, ExpiringProduct, RecentSale } from './types';
 const SCALE: Readonly<Record<Timeframe, number>> = { today: 1, '7d': 7, '30d': 30, year: 330 };
 
 const BASE_CATEGORIES = [
-  { category: 'Mains', currentCents: 182_000, previousCents: 164_500 },
-  { category: 'Drinks', currentCents: 96_400, previousCents: 101_200 },
-  { category: 'Starters', currentCents: 58_300, previousCents: 49_900 },
-  { category: 'Desserts', currentCents: 41_700, previousCents: 38_200 },
-  { category: 'Sides', currentCents: 27_600, previousCents: 29_100 },
+  { category: 'Dairy & Fresh', currentCents: 182_000, previousCents: 164_500 },
+  { category: 'Beverages', currentCents: 96_400, previousCents: 101_200 },
+  { category: 'Snacks', currentCents: 58_300, previousCents: 49_900 },
+  { category: 'Pantry', currentCents: 41_700, previousCents: 38_200 },
+  { category: 'Household', currentCents: 27_600, previousCents: 29_100 },
 ] as const;
 
 const BASE_PRODUCTS = [
-  { id: 'p1', name: 'Grilled chicken bowl', category: 'Mains', unitsSold: 42, priceCents: 1_450 },
-  { id: 'p2', name: 'Classic burger', category: 'Mains', unitsSold: 37, priceCents: 1_300 },
-  { id: 'p3', name: 'Iced latte', category: 'Drinks', unitsSold: 55, priceCents: 450 },
-  { id: 'p4', name: 'Chilli wings', category: 'Starters', unitsSold: 28, priceCents: 900 },
-  { id: 'p5', name: 'Chocolate lava cake', category: 'Desserts', unitsSold: 21, priceCents: 750 },
+  { id: 'p1', name: 'Organic Whole Milk 1L', category: 'Dairy & Fresh', unitsSold: 42, priceCents: 449 },
+  { id: 'p2', name: 'Cold Brew Coffee 330ml', category: 'Beverages', unitsSold: 55, priceCents: 399 },
+  { id: 'p3', name: 'Sea Salt Kettle Chips 150g', category: 'Snacks', unitsSold: 37, priceCents: 349 },
+  { id: 'p4', name: 'Extra Virgin Olive Oil 500ml', category: 'Pantry', unitsSold: 18, priceCents: 1_199 },
+  { id: 'p5', name: 'Recycled Paper Towels 6pk', category: 'Household', unitsSold: 21, priceCents: 899 },
 ] as const;
 
 const EXPIRING: readonly ExpiringProduct[] = [
-  { id: 'e1', name: 'Fresh cream', quantity: '4 L', daysLeft: 0 },
-  { id: 'e2', name: 'Chicken breast', quantity: '6 kg', daysLeft: 1 },
-  { id: 'e3', name: 'Romaine lettuce', quantity: '12 heads', daysLeft: 2 },
-  { id: 'e4', name: 'Burger buns', quantity: '40 pcs', daysLeft: 3 },
-  { id: 'e5', name: 'Mozzarella', quantity: '3 kg', daysLeft: 5 },
+  { id: 'e1', name: 'Artisan Sourdough Loaf', quantity: '4 loaves', daysLeft: 0 },
+  { id: 'e2', name: 'Greek Yogurt 500g', quantity: '6 tubs', daysLeft: 1 },
+  { id: 'e3', name: 'Organic Whole Milk 1L', quantity: '24 cartons', daysLeft: 2 },
+  { id: 'e4', name: 'Pressed Orange Juice 1L', quantity: '14 btl', daysLeft: 3 },
+  { id: 'e5', name: 'Roasted Almond Trail Mix', quantity: '28 packs', daysLeft: 5 },
 ];
 
 function recentSales(now: Date): readonly RecentSale[] {

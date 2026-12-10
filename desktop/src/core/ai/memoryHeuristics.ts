@@ -10,7 +10,7 @@ export const extractedMemoryBatchSchema = z.object({
           .min(1)
           .max(120)
           .describe(
-            'Stable lowercase category/key slug so updated facts supersede older ones, e.g. "owner/closing-report-style", "supplier/primary-protein", "policy/comp-limit", "kitchen/lunch-par".',
+            'Stable lowercase category/key slug so updated facts supersede older ones, e.g. "owner/closing-report-style", "supplier/primary-dairy", "policy/return-exchange", "inventory/milk-restock-par".',
           ),
         text: z.string().min(1).max(600),
         topic: memoryTopicSchema,
@@ -63,7 +63,7 @@ export const extractedMemoryBatchSchema = z.object({
 export type ExtractedMemoryBatch = z.infer<typeof extractedMemoryBatchSchema>;
 
 const MEMORABLE_SIGNAL_PATTERN =
-  /\b(?:remember|memorize|keep\s+in\s+mind|don'?t\s+forget|from\s+now\s+on|always|never|i\s+prefer|my\s+preference|our\s+(?:policy|rule|target|margin|supplier|vendor|closing|opening|par|hours)|primary\s+supplier|switched\s+(?:our\s+)?supplier|allergic|allergy|intoleran|celiac|vip|regular\s+guest|guest\s+[a-z]|customer\s+[a-z]|booth\s*#?\d|table\s*#?\d|remind\s+(?:me|us|staff|kitchen)|shift\s+note|handoff\s+note|shorted|broken|leaking|gasket|cooler|compressor)\b/i;
+  /\b(?:remember|memorize|keep\s+in\s+mind|don'?t\s+forget|from\s+now\s+on|always|never|i\s+prefer|my\s+preference|our\s+(?:policy|rule|target|margin|supplier|vendor|distributor|closing|opening|par|hours|return|exchange)|primary\s+supplier|switched\s+(?:our\s+)?supplier|allergic|allergy|intoleran|celiac|vip|regular\s+(?:guest|customer|shopper)|guest\s+[a-z]|customer\s+[a-z]|booth\s*#?\d|table\s*#?\d|aisle\s*#?\d|remind\s+(?:me|us|staff|team|kitchen)|shift\s+note|handoff\s+note|shorted|broken|leaking|gasket|cooler|freezer|scanner|compressor)\b/i;
 
 const PURE_QUERY_OR_POS_COMMAND_PATTERN =
   /^(?:what|who|when|where|how\s+much|how\s+many|show|open|go\s+to|switch\s+to|navigate|summarize|explain|chart|plot|print|reprint|clear\s+cart|next\s+sale|sell\s+\d|add\s+\d|refund\s+#?\d)/i;
@@ -115,12 +115,20 @@ export function inferMemoryTopic(text: string): MemoryTopic {
 export function deriveFactSlot(topic: MemoryTopic, factText: string): string {
   const lower = factText.toLowerCase();
 
-  if (/\bprimary\b.*\b(?:supplier|beef|chicken|protein)\b/.test(lower)) {
+  if (/\bprimary\b.*\b(?:dairy|milk|bakery|distributor|supplier)\b/.test(lower)) {
+    return 'supplier/primary-dairy';
+  }
+
+  if (/\bprimary\b.*\b(?:beef|chicken|protein)\b/.test(lower)) {
     return 'supplier/primary-protein';
   }
 
   if (/\b(?:briefing|closing\s+report)\b/.test(lower)) {
     return 'owner/closing-report-style';
+  }
+
+  if (/\b(?:return|exchange|store\s+credit)\b.*\b(?:policy|limit|\$\d+)\b/.test(lower)) {
+    return 'policy/return-exchange';
   }
 
   if (/\bcomp\b.*\b(?:policy|limit|\$\d+)\b/.test(lower)) {

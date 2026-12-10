@@ -80,6 +80,8 @@ export function buildAgentAppSnapshot(
     lastReceiptOrderNumber: ctx.posCart.lastReceipt?.orderNumber ?? null,
     inventory: ctx.inventory.items.map((item) => ({
       id: item.id,
+      sku: item.sku,
+      barcode: item.barcode,
       name: item.name,
       category: item.category,
       priceCents: item.priceCents,

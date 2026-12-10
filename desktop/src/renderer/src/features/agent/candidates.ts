@@ -120,11 +120,21 @@ export function matchInventoryProducts(
     .map(singularize)
     .join(' ');
 
+  const trimmedLower = rawQuery.trim().toLowerCase();
+
   for (const item of items) {
     const itemNorm = normalizeSearch(item.name);
     const itemSingular = itemNorm.split(' ').map(singularize).join(' ');
+    const skuLower = item.sku.trim().toLowerCase();
+    const barcodeLower = item.barcode?.trim().toLowerCase() ?? '';
 
-    if (itemNorm === normalizedQuery || itemSingular === singularQuery || item.id.toLowerCase() === normalizedQuery) {
+    if (
+      itemNorm === normalizedQuery ||
+      itemSingular === singularQuery ||
+      item.id.toLowerCase() === normalizedQuery ||
+      (skuLower !== '' && skuLower === trimmedLower) ||
+      (barcodeLower !== '' && barcodeLower === trimmedLower)
+    ) {
       return { exact: item, matches: [item] };
     }
   }
@@ -135,7 +145,9 @@ export function matchInventoryProducts(
   for (const item of items) {
     const nameNorm = normalizeSearch(item.name);
     const catNorm = normalizeSearch(item.category);
-    const haystack = `${nameNorm} ${catNorm}`;
+    const skuNorm = normalizeSearch(item.sku);
+    const barcodeNorm = item.barcode !== null ? normalizeSearch(item.barcode) : '';
+    const haystack = `${nameNorm} ${catNorm} ${skuNorm} ${barcodeNorm}`;
     const haystackSingular = haystack.split(' ').map(singularize).join(' ');
 
     let score = 0;

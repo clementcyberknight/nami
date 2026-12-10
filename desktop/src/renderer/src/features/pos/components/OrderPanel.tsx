@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { MemoryGuest } from '@pos/shared/memory';
 import { Chip } from '@/components/base/badges/chip';
 import { Button } from '@/components/base/buttons/button';
 import { RadioGroup } from '@/components/base/radio/radio';
@@ -21,12 +22,14 @@ import { isSinglePaymentMethod } from '../domain';
 import {
   SINGLE_PAYMENT_METHODS,
   type CompletedOrderReceipt,
+  type LinkedSaleCustomer,
   type OrderLine,
   type OrderTotals,
   type PosPaymentMethod,
   type SinglePaymentMethod,
   type SplitPaymentBreakdown,
 } from '../types';
+import { CustomerLinkCard } from './CustomerLinkCard';
 
 type IconComponent = ComponentType<{ className?: string }>;
 
@@ -50,6 +53,11 @@ interface OrderPanelProps {
   readonly totals: OrderTotals;
   readonly taxRateBps: number;
   readonly shiftOpen: boolean;
+  readonly customers: readonly MemoryGuest[];
+  readonly selectedCustomer: LinkedSaleCustomer | null;
+  readonly isSavingCustomer: boolean;
+  readonly onSelectCustomer: (customer: LinkedSaleCustomer | null) => void;
+  readonly onCreateCustomer: (name: string, preferences: string) => Promise<void>;
   readonly payment: PosPaymentMethod;
   readonly splitBreakdown: SplitPaymentBreakdown | null;
   readonly lastReceipt: CompletedOrderReceipt | null;
@@ -83,6 +91,11 @@ export function OrderPanel({
   totals,
   taxRateBps,
   shiftOpen,
+  customers,
+  selectedCustomer,
+  isSavingCustomer,
+  onSelectCustomer,
+  onCreateCustomer,
   payment,
   splitBreakdown,
   lastReceipt,
@@ -125,6 +138,15 @@ export function OrderPanel({
           </Button>
         )}
       </header>
+
+      {/* Optional customer link backed by Relate memory graph */}
+      <CustomerLinkCard
+        customers={customers}
+        selectedCustomer={selectedCustomer}
+        isSavingCustomer={isSavingCustomer}
+        onSelectCustomer={onSelectCustomer}
+        onCreateCustomer={onCreateCustomer}
+      />
 
       {/* Recent charge receipt card with Print / View / Next Sale actions */}
       {lastReceipt !== null && isEmpty && (

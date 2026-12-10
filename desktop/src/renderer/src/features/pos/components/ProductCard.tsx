@@ -71,7 +71,10 @@ export const ProductCard = memo(function ProductCard({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-1 px-0.5">
-        <span className="line-clamp-2 text-body-2-medium text-text-primary">{item.name}</span>
+        <div className="min-w-0">
+          <span className="line-clamp-2 text-body-2-medium text-text-primary">{item.name}</span>
+          <span className="block truncate font-mono text-[11px] text-text-tertiary">{item.sku}</span>
+        </div>
         <div className="flex items-baseline justify-between gap-1.5 pt-0.5">
           <span className="text-body-semibold text-text-primary tabular-nums">
             {formatMoney(item.priceCents)}

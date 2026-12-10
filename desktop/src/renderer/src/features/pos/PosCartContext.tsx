@@ -22,6 +22,7 @@ import {
 } from './domain';
 import type {
   CompletedOrderReceipt,
+  LinkedSaleCustomer,
   OrderLine,
   OrderTotals,
   PosPaymentMethod,
@@ -35,6 +36,18 @@ interface MutableRecordSaleInput {
   itemCount: number;
   lines: readonly SaleLineItem[];
   splitBreakdown?: SplitPaymentBreakdown;
+  customerKey?: string;
+  customerName?: string;
+  cashierName?: string;
+}
+
+interface MutableReceiptLine {
+  itemId: string;
+  sku?: string;
+  name: string;
+  quantity: number;
+  unitPriceCents: number;
+  lineTotalCents: number;
 }
 
 const logger = createRendererLogger('pos-cart');
@@ -46,6 +59,8 @@ export type ChargeOrderResult =
 export interface PosCartContextValue {
   readonly lines: readonly OrderLine[];
   readonly totals: OrderTotals;
+  readonly selectedCustomer: LinkedSaleCustomer | null;
+  readonly selectCustomer: (customer: LinkedSaleCustomer | null) => void;
   readonly payment: PosPaymentMethod;
   readonly paymentMethodConfirmed: boolean;
   readonly checkoutConfirmed: boolean;
@@ -89,6 +104,7 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
   const { businessName, ownerName } = useNavigation();
   const { taxRateBps, activeShift, recordSale } = useStoreOperations();
   const [lines, setLines] = useState<readonly OrderLine[]>([]);
+  const [selectedCustomer, setSelectedCustomer] = useState<LinkedSaleCustomer | null>(null);
   const [payment, setPayment] = useState<PosPaymentMethod>('cash');
   const [paymentMethodConfirmed, setPaymentMethodConfirmed] = useState(false);
   const [checkoutConfirmed, setCheckoutConfirmed] = useState(false);
@@ -148,8 +164,13 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
     setLines((current) => current.filter((line) => line.itemId !== itemId));
   }, []);
 
+  const selectCustomer = useCallback((customer: LinkedSaleCustomer | null): void => {
+    setSelectedCustomer(customer);
+  }, []);
+
   const clearCart = useCallback((): void => {
     setLines([]);
+    setSelectedCustomer(null);
     setRawSplitBreakdown(null);
     setCheckoutConfirmed(false);
     setPaymentMethodConfirmed(false);
@@ -179,6 +200,7 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
     setPrintError(null);
     setLastReceipt(null);
     setLines([]);
+    setSelectedCustomer(null);
     setRawSplitBreakdown(null);
     setCheckoutConfirmed(false);
     setPaymentMethodConfirmed(false);
@@ -240,18 +262,30 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
       };
     }
 
-    const receiptLines = lines.map((line) => ({
-      itemId: line.itemId,
-      name: line.name,
-      quantity: line.quantity,
-      unitPriceCents: line.unitPriceCents,
-      lineTotalCents: multiplyMinor(line.unitPriceCents, line.quantity),
-    }));
+    const receiptLines = lines.map((line) => {
+      const entry: MutableReceiptLine = {
+        itemId: line.itemId,
+        name: line.name,
+        quantity: line.quantity,
+        unitPriceCents: line.unitPriceCents,
+        lineTotalCents: multiplyMinor(line.unitPriceCents, line.quantity),
+      };
+
+      if (line.sku !== undefined && line.sku !== '') {
+        entry.sku = line.sku;
+      }
+
+      return entry;
+    });
+
+    const cashierName =
+      activeShift.openedBy.trim() !== '' ? activeShift.openedBy.trim() : ownerName;
 
     const recordSaleInput: MutableRecordSaleInput = {
       payment,
       totalCents: chargedTotals.totalCents,
       itemCount: chargedTotals.itemCount,
+      cashierName,
       lines: receiptLines.map((line) => ({
         itemId: line.itemId,
         name: line.name,
@@ -264,23 +298,45 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
       recordSaleInput.splitBreakdown = splitBreakdown;
     }
 
+    if (selectedCustomer !== null) {
+      recordSaleInput.customerKey = selectedCustomer.key;
+      recordSaleInput.customerName = selectedCustomer.name;
+    }
+
     const sale = recordSale(recordSaleInput);
 
-    const receipt: CompletedOrderReceipt = {
-      orderNumber: sale.orderNumber,
-      soldAt: sale.soldAt,
-      businessName,
-      cashierName: ownerName,
-      lines: receiptLines,
-      subtotalCents: chargedTotals.subtotalCents,
-      taxRateBps,
-      taxCents: chargedTotals.taxCents,
-      totalCents: sale.totalCents,
-      payment,
-      splitBreakdown: payment === 'split' ? splitBreakdown : null,
-    };
+    const receipt: CompletedOrderReceipt =
+      selectedCustomer !== null
+        ? {
+            orderNumber: sale.orderNumber,
+            soldAt: sale.soldAt,
+            businessName,
+            cashierName,
+            customerName: selectedCustomer.name,
+            lines: receiptLines,
+            subtotalCents: chargedTotals.subtotalCents,
+            taxRateBps,
+            taxCents: chargedTotals.taxCents,
+            totalCents: sale.totalCents,
+            payment,
+            splitBreakdown: payment === 'split' ? splitBreakdown : null,
+          }
+        : {
+            orderNumber: sale.orderNumber,
+            soldAt: sale.soldAt,
+            businessName,
+            cashierName,
+            lines: receiptLines,
+            subtotalCents: chargedTotals.subtotalCents,
+            taxRateBps,
+            taxCents: chargedTotals.taxCents,
+            totalCents: sale.totalCents,
+            payment,
+            splitBreakdown: payment === 'split' ? splitBreakdown : null,
+          };
 
     setLines([]);
+    setSelectedCustomer(null);
     setRawSplitBreakdown(null);
     setCheckoutConfirmed(false);
     setPaymentMethodConfirmed(false);
@@ -296,6 +352,7 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
     taxRateBps,
     payment,
     splitBreakdown,
+    selectedCustomer,
     recordSale,
     businessName,
     ownerName,
@@ -305,6 +362,8 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
     () => ({
       lines,
       totals,
+      selectedCustomer,
+      selectCustomer,
       payment,
       paymentMethodConfirmed,
       checkoutConfirmed,
@@ -333,6 +392,8 @@ export function PosCartProvider({ children }: { readonly children: ReactNode }) 
     [
       lines,
       totals,
+      selectedCustomer,
+      selectCustomer,
       payment,
       paymentMethodConfirmed,
       checkoutConfirmed,
