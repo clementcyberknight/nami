@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { ChatToolBadge } from '@pos/shared/chat';
 import type { ProactiveReminderEvent } from '@pos/shared/memory';
+import type { VoiceBridgeServerEvent } from '@pos/shared/voiceAgent';
 import { relateMemoryDesktopClient } from '@/api/useRelateMemory';
 import { voiceDesktopClient } from '@/api/useVoiceAgent';
 import type { ChatThreadsContextValue } from '@/features/chat/ChatThreadsContext';
+import { Pcm16PlaybackQueue } from '@/features/voice/audioEngine';
 import { createRendererLogger, describeError } from '@/lib/logger';
 
 const logger = createRendererLogger('proactive-reminders');
 const VOICE_SESSION_ID = 'maya-live-voice';
+const BANNER_AUTO_DISMISS_MS = 22_000;
+
+const PROACTIVE_REMINDER_INSTRUCTIONS =
+  'You are Nami (she/her), a warm female voice co-pilot for a retail store. When given a due reminder, read or speak that reminder out loud clearly, warmly, and naturally in one short friendly sentence. Never call tools and do not ask follow-up questions.';
 
 export interface ProactiveReminderState {
   readonly proactiveSpeaking: boolean;
@@ -16,9 +22,21 @@ export interface ProactiveReminderState {
   readonly dismissProactiveReminder: () => void;
 }
 
+interface EphemeralVoiceState {
+  sessionId: string | null;
+  ready: boolean;
+  inFlight: boolean;
+  pendingPrompts: string[];
+}
+
 function playGentleAttentionChime(): void {
   try {
     const ctx = new AudioContext();
+
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+
     const now = ctx.currentTime;
 
     const playTone = (freq: number, startOffset: number, duration: number): void => {
@@ -27,7 +45,7 @@ function playGentleAttentionChime(): void {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now + startOffset);
       gain.gain.setValueAtTime(0.0001, now + startOffset);
-      gain.gain.exponentialRampToValueAtTime(0.045, now + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + startOffset + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -46,20 +64,11 @@ function playGentleAttentionChime(): void {
   }
 }
 
-function pickEnglishSpeechVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
-  const voices = synth.getVoices();
-
-  if (voices.length === 0) return null;
-
-  const preferred = voices.find(
-    (v) =>
-      v.lang.toLowerCase().startsWith('en') &&
-      /\b(?:aria|jenny|samantha|natural|google|zira|female)\b/i.test(v.name),
-  );
-
-  if (preferred !== undefined) return preferred;
-
-  return voices.find((v) => v.lang.toLowerCase().startsWith('en')) ?? voices[0] ?? null;
+function resetEphemeralVoiceState(state: EphemeralVoiceState): void {
+  state.sessionId = null;
+  state.ready = false;
+  state.inFlight = false;
+  state.pendingPrompts = [];
 }
 
 export function useProactiveReminders(params: {
@@ -77,13 +86,31 @@ export function useProactiveReminders(params: {
     voiceActiveRef.current = voiceActive;
   }, [voiceActive]);
 
-  const autoDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onReminderTriggeredRef = useRef(onReminderTriggered);
+  useEffect(() => {
+    onReminderTriggeredRef.current = onReminderTriggered;
+  }, [onReminderTriggered]);
 
-  const stopLocalSpeech = useCallback((): void => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+  const autoDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playbackRef = useRef<Pcm16PlaybackQueue | null>(null);
+
+  const ephemeralRef = useRef<EphemeralVoiceState>({
+    sessionId: null,
+    ready: false,
+    inFlight: false,
+    pendingPrompts: [],
+  });
+
+  const stopEphemeralVoice = useCallback((): void => {
+    const state = ephemeralRef.current;
+    const activeSid = state.sessionId;
+    resetEphemeralVoiceState(state);
+
+    if (activeSid !== null) {
+      void voiceDesktopClient.stopSession({ sessionId: activeSid });
     }
 
+    playbackRef.current?.stopAndGetPlayedMs();
     setProactiveSpeaking(false);
   }, []);
 
@@ -93,16 +120,143 @@ export function useProactiveReminders(params: {
       autoDismissTimerRef.current = null;
     }
 
-    stopLocalSpeech();
+    stopEphemeralVoice();
     setProactiveReminderText(null);
     setProactiveReminderBadge(null);
-  }, [stopLocalSpeech]);
+  }, [stopEphemeralVoice]);
 
   useEffect(() => {
-    // Warm up OS voices list asynchronously if supported
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.getVoices();
-    }
+    const ensurePlayback = (): Pcm16PlaybackQueue => {
+      playbackRef.current ??= new Pcm16PlaybackQueue((speaking) => {
+        setProactiveSpeaking(speaking);
+      });
+
+      return playbackRef.current;
+    };
+
+    const flushNextEphemeralPrompt = async (sessionId: string): Promise<void> => {
+      const state = ephemeralRef.current;
+
+      if (state.sessionId !== sessionId || !state.ready || state.inFlight) {
+        return;
+      }
+
+      const nextPrompt = state.pendingPrompts.shift();
+
+      if (nextPrompt === undefined) {
+        resetEphemeralVoiceState(state);
+        await voiceDesktopClient.stopSession({ sessionId });
+
+        return;
+      }
+
+      state.inFlight = true;
+
+      try {
+        const res = await voiceDesktopClient.sendTextTurn({
+          sessionId,
+          text: `Speak this due reminder out loud clearly in one warm, friendly sentence right now: "${nextPrompt}"`,
+        });
+
+        if ((!res.ok || !res.data) && state.sessionId === sessionId) {
+          resetEphemeralVoiceState(state);
+          await voiceDesktopClient.stopSession({ sessionId });
+        }
+      } catch (err: unknown) {
+        logger.warn('Failed sending proactive reminder text turn', describeError(err));
+
+        if (state.sessionId === sessionId) {
+          resetEphemeralVoiceState(state);
+          await voiceDesktopClient.stopSession({ sessionId });
+        }
+      }
+    };
+
+    const speakViaEphemeralZoomSession = async (spokenPrompt: string): Promise<void> => {
+      playGentleAttentionChime();
+      ensurePlayback();
+
+      const state = ephemeralRef.current;
+      state.pendingPrompts.push(spokenPrompt);
+
+      if (state.sessionId !== null) {
+        await flushNextEphemeralPrompt(state.sessionId);
+
+        return;
+      }
+
+      const sessionId = `nami-reminder-${crypto.randomUUID()}`;
+      state.sessionId = sessionId;
+      state.ready = false;
+      state.inFlight = false;
+
+      try {
+        const res = await voiceDesktopClient.startSession({
+          sessionId,
+          mode: 'text',
+          instructions: PROACTIVE_REMINDER_INSTRUCTIONS,
+          vocabularyPhrases: ['Nami'],
+          tools: [],
+        });
+
+        if ((!res.ok || !res.data) && state.sessionId === sessionId) {
+          resetEphemeralVoiceState(state);
+        }
+      } catch (err: unknown) {
+        logger.warn('Failed starting proactive Zoom voice session', describeError(err));
+
+        if (state.sessionId === sessionId) {
+          resetEphemeralVoiceState(state);
+        }
+      }
+    };
+
+    const handleVoiceEvent = (event: VoiceBridgeServerEvent): void => {
+      const state = ephemeralRef.current;
+
+      if (state.sessionId === null || event.sessionId !== state.sessionId) {
+        return;
+      }
+
+      if (event.kind === 'session_ready') {
+        state.ready = true;
+        void flushNextEphemeralPrompt(event.sessionId);
+
+        return;
+      }
+
+      if (event.kind === 'audio_delta') {
+        ensurePlayback().enqueuePcm16Base64(event.itemId, event.deltaBase64);
+
+        return;
+      }
+
+      if (event.kind === 'response_done') {
+        state.inFlight = false;
+        void flushNextEphemeralPrompt(event.sessionId);
+
+        return;
+      }
+
+      if (event.kind === 'error') {
+        logger.warn('Proactive Zoom voice error', {
+          errorType: event.errorType,
+          message: event.message,
+        });
+
+        if (event.fatal) {
+          const sid = event.sessionId;
+          resetEphemeralVoiceState(state);
+          void voiceDesktopClient.stopSession({ sessionId: sid });
+        }
+
+        return;
+      }
+
+      if (event.kind === 'closed') {
+        resetEphemeralVoiceState(state);
+      }
+    };
 
     const handleDueReminder = (event: ProactiveReminderEvent): void => {
       const badge: ChatToolBadge = {
@@ -121,7 +275,7 @@ export function useProactiveReminders(params: {
         toolBadges: [badge],
       });
 
-      onReminderTriggered();
+      onReminderTriggeredRef.current();
 
       if (autoDismissTimerRef.current !== null) {
         clearTimeout(autoDismissTimerRef.current);
@@ -129,72 +283,52 @@ export function useProactiveReminders(params: {
 
       autoDismissTimerRef.current = setTimeout(() => {
         autoDismissTimerRef.current = null;
-        setProactiveSpeaking(false);
         setProactiveReminderText(null);
-      }, 16_000);
+        setProactiveReminderBadge(null);
+      }, BANNER_AUTO_DISMISS_MS);
 
-      // If a Live Zoom Voice WebSocket session is open, ask Maya's live voice to speak it
       if (voiceActiveRef.current) {
-        void voiceDesktopClient.sendTextTurn({
-          sessionId: VOICE_SESSION_ID,
-          text: `[PROACTIVE DUE REMINDER FROM RELATE MEMORY] Speak this reminder out loud naturally in one warm sentence right now: "${event.spokenPrompt}"`,
-        });
+        void (async () => {
+          try {
+            const res = await voiceDesktopClient.sendTextTurn({
+              sessionId: VOICE_SESSION_ID,
+              text: `[PROACTIVE DUE REMINDER FROM RELATE MEMORY] Speak this reminder out loud naturally in one warm sentence right now: "${event.spokenPrompt}"`,
+            });
+
+            if (!res.ok || !res.data) {
+              await speakViaEphemeralZoomSession(event.spokenPrompt);
+            }
+          } catch {
+            await speakViaEphemeralZoomSession(event.spokenPrompt);
+          }
+        })();
 
         return;
       }
 
-      // Hands-free zero-click offline/local speech synthesis while animating the FloatingVoiceOrb
-      playGentleAttentionChime();
-
-      if (!('speechSynthesis' in window)) {
-        return;
-      }
-
-      try {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(event.spokenPrompt);
-        const chosenVoice = pickEnglishSpeechVoice(window.speechSynthesis);
-
-        if (chosenVoice !== null) {
-          utterance.voice = chosenVoice;
-        }
-
-        utterance.rate = 1.0;
-        utterance.pitch = 1.02;
-        utterance.onstart = () => {
-          setProactiveSpeaking(true);
-        };
-
-        utterance.onend = () => {
-          setProactiveSpeaking(false);
-        };
-
-        utterance.onerror = () => {
-          setProactiveSpeaking(false);
-        };
-
-        setProactiveSpeaking(true);
-        window.speechSynthesis.speak(utterance);
-      } catch (err: unknown) {
-        setProactiveSpeaking(false);
-        logger.warn('Local proactive reminder speech synthesis failed', describeError(err));
-      }
+      void speakViaEphemeralZoomSession(event.spokenPrompt);
     };
 
-    const unsubscribe = relateMemoryDesktopClient.subscribeDueReminders(handleDueReminder);
+    const unsubscribeVoice = voiceDesktopClient.subscribeEvents(handleVoiceEvent);
+    const unsubscribeReminders = relateMemoryDesktopClient.subscribeDueReminders(handleDueReminder);
 
     return () => {
-      unsubscribe();
+      unsubscribeVoice();
+      unsubscribeReminders();
 
       if (autoDismissTimerRef.current !== null) {
         clearTimeout(autoDismissTimerRef.current);
+        autoDismissTimerRef.current = null;
       }
 
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
+      stopEphemeralVoice();
+
+      if (playbackRef.current !== null) {
+        void playbackRef.current.dispose();
+        playbackRef.current = null;
       }
     };
-  }, [chatThreadsRef, onReminderTriggered]);
+  }, [chatThreadsRef, stopEphemeralVoice]);
 
   return {
     proactiveSpeaking,

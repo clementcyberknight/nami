@@ -28,6 +28,10 @@ const logger = createLogger('lifecycle');
 
 app.enableSandbox();
 
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.nami.pos');
+}
+
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 registerAppScheme();

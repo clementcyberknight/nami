@@ -21,6 +21,42 @@ interface PendingMemoryCall {
   readonly timer: ReturnType<typeof setTimeout>;
 }
 
+const ALLOWLISTED_OS_ENV_KEYS = [
+  'SystemRoot',
+  'WINDIR',
+  'SystemDrive',
+  'COMSPEC',
+  'PATHEXT',
+  'TEMP',
+  'TMP',
+  'HOME',
+  'USERPROFILE',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR',
+  'NODE_EXTRA_CA_CERTS',
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'NO_PROXY',
+] as const;
+
+function buildCoreProcessEnv(relateMemoryPath: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  env.NODE_ENV = process.env.NODE_ENV ?? 'production';
+  env.RELATE_MEMORY_PATH = relateMemoryPath;
+
+  for (const key of ALLOWLISTED_OS_ENV_KEYS) {
+    const val = process.env[key];
+
+    if (val !== undefined && val !== '') {
+      env[key] = val;
+    }
+  }
+
+  return env;
+}
+
 export interface CoreSupervisor {
   readonly runChatTurn: (input: AgentRunChatInput) => boolean;
   readonly cancelChatTurn: (requestId: string) => boolean;
@@ -38,7 +74,13 @@ function broadcastAgentEvent(event: AgentChatStreamEvent): void {
 
 function broadcastDueReminder(payload: ProactiveReminderEvent): void {
   if (Notification.isSupported()) {
-    new Notification({ title: 'Maya Reminder', body: payload.reminder.text, silent: true }).show();
+    const icon = join(import.meta.dirname, '../../resources/icon.png');
+    new Notification({
+      title: 'Nami Reminder',
+      body: payload.reminder.text,
+      icon,
+      silent: true,
+    }).show();
   }
 
   for (const win of BrowserWindow.getAllWindows()) {
@@ -75,12 +117,9 @@ export function createCoreSupervisor(
     const coreEntry = join(import.meta.dirname, 'core.js');
 
     const proc = utilityProcess.fork(coreEntry, [], {
-      serviceName: 'Maya Core Agent & Relate Memory',
+      serviceName: 'Nami Core Agent & Relate Memory',
       stdio: 'pipe',
-      env: {
-        NODE_ENV: process.env.NODE_ENV ?? 'production',
-        RELATE_MEMORY_PATH: relateMemoryPath,
-      },
+      env: buildCoreProcessEnv(relateMemoryPath),
     });
 
     proc.stdout?.on('data', (chunk: Buffer) => {

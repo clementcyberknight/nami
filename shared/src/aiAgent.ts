@@ -26,18 +26,6 @@ export const AI_MODEL_OPTIONS: readonly AiModelOption[] = [
     subtitle: 'AI SDK (Auto-selects configured .env model)',
     defaultModel: 'auto',
   },
-  {
-    id: 'deepseek',
-    name: 'DeepSeek Chat',
-    subtitle: 'AI SDK · deepseek-chat',
-    defaultModel: 'deepseek-chat',
-  },
-  {
-    id: 'openai',
-    name: 'OpenAI GPT-4o Mini',
-    subtitle: 'AI SDK · gpt-4o-mini',
-    defaultModel: 'gpt-4o-mini',
-  },
 ];
 
 export const resolvedAiConfigSchema = z.object({

@@ -76,15 +76,17 @@ async function extractMemoriesWithAiSdkModel(
     temperature: 0,
     instructions: [
       'You are Nami Memory Manager for a retail & mini-market Voice POS & Shift Co-Pilot backed by an embedded Relate by Neo4j graph (./data/memory.rl).',
-      'Inspect the latest user-agent turn and extract ONLY durable, high-value restaurant memories worth remembering across shifts:',
+      'Inspect the latest user-agent turn and extract ONLY durable, high-value retail store memories worth remembering across shifts as a valid JSON object:',
       '1. facts: owner preferences, business policies/rules, target margins/pars, supplier changes (use stable lowercase slot keys like "supplier/primary-protein" or "owner/closing-report-style" so updates create [:SUPERSEDES] chains).',
       '2. guests: named regulars/VIPs with allergies, seating/drink preferences, or service-recovery notes.',
       '3. suppliers: named vendors with category, delivery schedule, or notes.',
       '4. notes: shift handoff warnings, equipment issues, or delivery shortages.',
       '5. reminders: explicit follow-up tasks with due times.',
       'DO NOT extract ephemeral POS cart actions, routine sales/chart questions, or greetings — return empty arrays when nothing durable was stated.',
+      'Respond ONLY with valid JSON matching { "facts": [{ "slot": string, "text": string, "topic": MemoryTopic }], "guests": [{ "name": string, "allergies"?: string, "preferences"?: string, "vipTier"?: "regular" | "vip" | "owner_circle", "recoveryContext"?: string }], "suppliers": [{ "name": string, "category": string, "contact"?: string, "schedule"?: string, "notes"?: string }], "notes": [{ "text": string, "topic": MemoryTopic, "severity": "info" | "warning" | "urgent" }], "reminders": [{ "text": string, "topic": MemoryTopic, "dueText"?: string, "priority"?: "high" | "medium" | "low" }] }, where MemoryTopic is one of "BusinessProfile" | "OwnerPreferences" | "Suppliers" | "Kitchen" | "FrontOfHouse" | "Inventory" | "VIP" | "Compliance".',
     ].join('\n'),
     prompt: [
+      'Extract durable memories as JSON for this turn:',
       `Channel: ${params.source}`,
       `Business: ${params.businessName !== '' ? params.businessName : 'Nami Market'} | Owner: ${params.ownerName !== '' ? params.ownerName : 'Owner'}`,
       `User said: ${params.userText}`,

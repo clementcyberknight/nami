@@ -57,6 +57,11 @@ export function useChatAgentSession({
     setProviderOverride(next);
   }, []);
 
+  const onTurnFinishedRef = useRef(onTurnFinished);
+  useEffect(() => {
+    onTurnFinishedRef.current = onTurnFinished;
+  }, [onTurnFinished]);
+
   const activeStreamRef = useRef<ActiveSdkChatStream | null>(null);
 
   useEffect(() => {
@@ -144,7 +149,7 @@ export function useChatAgentSession({
           activeStreamRef.current = null;
           setIsChatThinking(false);
           setThinkingLabel('Thinking');
-          onTurnFinished?.();
+          onTurnFinishedRef.current?.();
 
           return;
         }
@@ -175,7 +180,7 @@ export function useChatAgentSession({
     return () => {
       unsubscribe();
     };
-  }, [chatThreadsRef, controllerRef, onTurnFinished]);
+  }, [chatThreadsRef, controllerRef]);
 
   const stopChatTurn = useCallback(async (): Promise<void> => {
     const stream = activeStreamRef.current;

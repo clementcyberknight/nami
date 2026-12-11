@@ -51,7 +51,7 @@ function summarizeMessageText(msg: ModelMessage): string | null {
       ? `${singleLine.slice(0, MAX_SUMMARY_LINE_CHARS - 1)}…`
       : singleLine;
 
-  const speaker = msg.role === 'user' ? 'Owner' : 'Maya';
+  const speaker = msg.role === 'user' ? 'Owner' : 'Nami';
 
   return `- ${speaker}: ${clipped}`;
 }
@@ -137,7 +137,7 @@ export function compactStepMessagesIfNeeded(messages: ModelMessage[]): ModelMess
 
   return pruneMessages({
     messages,
-    reasoning: 'all',
+    reasoning: 'before-last-message',
     toolCalls: 'before-last-3-messages',
     emptyMessages: 'remove',
   });

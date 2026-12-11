@@ -84,6 +84,13 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
     memoryBriefingRef.current = memoryBriefing;
   }, [memoryBriefing]);
 
+  const { syncReminderTasks } = tasks;
+  useEffect(() => {
+    if (memoryBriefing !== null) {
+      syncReminderTasks(memoryBriefing.openReminders);
+    }
+  }, [memoryBriefing, syncReminderTasks]);
+
   const [pendingCandidates, setPendingCandidates] = useState<readonly ProductCandidate[]>([]);
   const pendingCandidatesRef = useRef<readonly ProductCandidate[]>(pendingCandidates);
 
@@ -139,21 +146,21 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
     initialIsConfigured: voiceSettings.isConfigured,
   });
 
+  const handleRefreshMemoryBriefing = useCallback((): void => {
+    void refreshMemoryBriefing();
+  }, [refreshMemoryBriefing]);
+
   const chat = useChatAgentSession({
     controllerRef,
     chatThreadsRef,
     defaultProvider: 'auto',
-    onTurnFinished: () => {
-      void refreshMemoryBriefing();
-    },
+    onTurnFinished: handleRefreshMemoryBriefing,
   });
 
   const proactive = useProactiveReminders({
     chatThreadsRef,
     voiceActive: voice.voiceActive,
-    onReminderTriggered: () => {
-      void refreshMemoryBriefing();
-    },
+    onReminderTriggered: handleRefreshMemoryBriefing,
   });
 
   const effectiveOrbPose: OrbPose =

@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, nativeImage } from 'electron';
 import { join } from 'node:path';
 import { describeError, type Logger } from './logger';
 
@@ -7,8 +7,17 @@ export interface MainWindowOptions {
   readonly logger: Logger;
 }
 
+function resolveWindowIconPath(): string {
+  const filename = process.platform === 'win32' ? 'icon.ico' : 'icon.png';
+
+  return join(__dirname, '../../resources', filename);
+}
+
 /** BrowserWindow factory with the mandatory secure webPreferences (AGENTS.md §7.A). */
 export function createMainWindow({ url, logger }: MainWindowOptions): BrowserWindow {
+  const iconPath = resolveWindowIconPath();
+  const icon = nativeImage.createFromPath(iconPath);
+
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -16,7 +25,7 @@ export function createMainWindow({ url, logger }: MainWindowOptions): BrowserWin
     minHeight: 600,
     show: false,
     title: 'Nami',
-    icon: join(__dirname, '../../resources/icon.png'),
+    icon: icon.isEmpty() ? iconPath : icon,
     backgroundColor: '#FFFFFF',
     autoHideMenuBar: true,
     webPreferences: {
@@ -28,6 +37,10 @@ export function createMainWindow({ url, logger }: MainWindowOptions): BrowserWin
       spellcheck: false,
     },
   });
+
+  if (!icon.isEmpty()) {
+    window.setIcon(icon);
+  }
 
   window.once('ready-to-show', () => {
     window.show();
