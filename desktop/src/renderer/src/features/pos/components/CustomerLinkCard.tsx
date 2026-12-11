@@ -10,6 +10,7 @@ import type { LinkedSaleCustomer } from '../types';
 const WALK_IN_ID = '__walk_in__';
 
 interface CustomerLinkCardProps {
+  readonly expanded: boolean;
   readonly customers: readonly MemoryGuest[];
   readonly selectedCustomer: LinkedSaleCustomer | null;
   readonly isSavingCustomer: boolean;
@@ -29,6 +30,7 @@ function toLinkedCustomer(guest: MemoryGuest): LinkedSaleCustomer {
 }
 
 export function CustomerLinkCard({
+  expanded,
   customers,
   selectedCustomer,
   isSavingCustomer,
@@ -65,90 +67,100 @@ export function CustomerLinkCard({
 
   return (
     <div className="border-b border-separator-border px-4 py-2.5">
-      <div className="flex items-center gap-2">
-        <UsersIcon className="size-4 shrink-0 text-text-tertiary" />
-        <div className="min-w-0 flex-1">
-          <Select
-            aria-label="Link sale to customer"
-            value={selectedCustomer?.key ?? WALK_IN_ID}
-            onChange={(key) => {
-              if (key === null || String(key) === WALK_IN_ID) {
-                onSelectCustomer(null);
+      {expanded && (
+        <>
+          <div className="flex items-center gap-2">
+            <UsersIcon className="size-4 shrink-0 text-text-tertiary" />
+            <div className="min-w-0 flex-1">
+              <Select
+                aria-label="Link sale to customer"
+                value={selectedCustomer?.key ?? WALK_IN_ID}
+                onChange={(key) => {
+                  if (key === null || String(key) === WALK_IN_ID) {
+                    onSelectCustomer(null);
 
-                return;
-              }
+                    return;
+                  }
 
-              const found = customers.find((guest) => guest.key === String(key));
+                  const found = customers.find((guest) => guest.key === String(key));
 
-              if (found !== undefined) {
-                onSelectCustomer(toLinkedCustomer(found));
-              }
-            }}
-            triggerClassName="w-full"
-          >
-            <SelectItem id={WALK_IN_ID} textValue="Walk-in customer">
-              Walk-in customer
-            </SelectItem>
-            {customers.map((guest) => (
-              <SelectItem key={guest.key} id={guest.key} textValue={guest.name}>
-                {guest.name}
-                {guest.vipTier === 'vip' ? ' (VIP)' : guest.vipTier === 'owner_circle' ? ' (Regular)' : ''}
-              </SelectItem>
-            ))}
-          </Select>
-        </div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="xs"
-          leadingIcon={PlusIcon}
-          onClick={() => {
-            setAdding((current) => !current);
-          }}
-        >
-          {adding ? 'Close' : 'New'}
-        </Button>
-      </div>
-
-      {adding && (
-        <form onSubmit={handleCreateSubmit} className="mt-2.5 flex flex-col gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-2.5">
-          <Input
-            aria-label="New customer name"
-            placeholder="Customer name"
-            value={newName}
-            onChange={setNewName}
-            autoFocus
-          />
-          <Input
-            aria-label="Customer note or preference"
-            placeholder="Note / preference (optional)"
-            value={newPrefs}
-            onChange={setNewPrefs}
-          />
-          <div className="flex items-center justify-end gap-1.5">
+                  if (found !== undefined) {
+                    onSelectCustomer(toLinkedCustomer(found));
+                  }
+                }}
+                triggerClassName="w-full"
+              >
+                <SelectItem id={WALK_IN_ID} textValue="Walk-in customer">
+                  Walk-in customer
+                </SelectItem>
+                {customers.map((guest) => (
+                  <SelectItem key={guest.key} id={guest.key} textValue={guest.name}>
+                    {guest.name}
+                    {guest.vipTier === 'vip' ? ' (VIP)' : guest.vipTier === 'owner_circle' ? ' (Regular)' : ''}
+                  </SelectItem>
+                ))}
+              </Select>
+            </div>
             <Button
               type="button"
-              variant="ghost"
+              variant="secondary"
               size="xs"
+              leadingIcon={PlusIcon}
               onClick={() => {
-                setAdding(false);
+                setAdding((current) => !current);
               }}
             >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              size="xs"
-              disabled={isSavingCustomer || newName.trim() === ''}
-            >
-              {isSavingCustomer ? 'Saving…' : 'Save & Link'}
+              {adding ? 'Close' : 'New'}
             </Button>
           </div>
-        </form>
+
+          {adding && (
+            <form onSubmit={handleCreateSubmit} className="mt-2.5 flex flex-col gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-2.5">
+              <Input
+                aria-label="New customer name"
+                placeholder="Customer name"
+                value={newName}
+                onChange={setNewName}
+                autoFocus
+              />
+              <Input
+                aria-label="Customer note or preference"
+                placeholder="Note / preference (optional)"
+                value={newPrefs}
+                onChange={setNewPrefs}
+              />
+              <div className="flex items-center justify-end gap-1.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    setAdding(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="xs"
+                  disabled={isSavingCustomer || newName.trim() === ''}
+                >
+                  {isSavingCustomer ? 'Saving…' : 'Save & Link'}
+                </Button>
+              </div>
+            </form>
+          )}
+        </>
       )}
 
       {selectedCustomer !== null && (
-        <div className="mt-2 flex flex-col gap-1 rounded-xl border border-separator-border bg-background-secondary-default px-2.5 py-2 text-caption-2-regular">
+        <div
+          className={
+            expanded
+              ? 'mt-2 flex flex-col gap-1 rounded-xl border border-separator-border bg-background-secondary-default px-2.5 py-2 text-caption-2-regular'
+              : 'flex flex-col gap-1 rounded-xl border border-separator-border bg-background-secondary-default px-2.5 py-2 text-caption-2-regular'
+          }
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-caption-1-semibold text-text-primary">

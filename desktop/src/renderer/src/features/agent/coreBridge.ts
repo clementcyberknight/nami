@@ -76,6 +76,7 @@ export function buildAgentAppSnapshot(
     posTotalCents: ctx.posCart.totals.totalCents,
     posPayment: ctx.posCart.payment,
     posSplitBreakdown: ctx.posCart.splitBreakdown,
+    posCustomerName: ctx.posCart.selectedCustomer?.name ?? null,
     hasCompletedReceipt: ctx.posCart.lastReceipt !== null,
     lastReceiptOrderNumber: ctx.posCart.lastReceipt?.orderNumber ?? null,
     inventory: ctx.inventory.items.map((item) => ({
@@ -178,6 +179,24 @@ export function applyAgentUiAction(ctx: AgentAppController, action: AgentUiActio
 
     case 'pos_clear_cart':
       ctx.posCart.clearCart();
+
+      return;
+
+    case 'pos_set_customer':
+      if (action.customerName === null) {
+        ctx.posCart.selectCustomer(null);
+      } else {
+        ctx.posCart.selectCustomer({
+          key:
+            action.customerKey ??
+            action.customerName.trim().toLowerCase().replace(/\s+/g, '-'),
+          name: action.customerName,
+          vipTier: action.vipTier ?? 'regular',
+          allergies: action.allergies ?? '',
+          preferences: action.preferences ?? '',
+          recoveryContext: action.recoveryContext ?? '',
+        });
+      }
 
       return;
 

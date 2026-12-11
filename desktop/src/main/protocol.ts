@@ -1,6 +1,8 @@
 import { net, protocol } from 'electron';
-import { relative, resolve, isAbsolute } from 'node:path';
+import { stat } from 'node:fs/promises';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { describeError, type Logger } from './logger';
 import { APP_HOST, APP_SCHEME } from './rendererTarget';
 import { toSafeRelativePath } from './url';
 
@@ -14,8 +16,26 @@ export function registerAppScheme(): void {
   ]);
 }
 
+async function isReadableFile(filePath: string): Promise<boolean> {
+  try {
+    const info = await stat(filePath);
+
+    return info.isFile();
+  } catch (err: unknown) {
+    if (err instanceof Error && 'code' in err && err.code === 'ENOENT') {
+      return false;
+    }
+
+    return false;
+  }
+}
+
 /** Serves the built renderer from `app://pos/...` with a strict CSP header. */
-export function handleAppProtocol(rendererDir: string, contentSecurityPolicy: string): void {
+export function handleAppProtocol(
+  rendererDir: string,
+  contentSecurityPolicy: string,
+  logger: Logger,
+): void {
   const root = resolve(rendererDir);
 
   protocol.handle(APP_SCHEME, async (request) => {
@@ -38,10 +58,23 @@ export function handleAppProtocol(rendererDir: string, contentSecurityPolicy: st
       return new Response('Forbidden', { status: 403 });
     }
 
-    const fileResponse = await net.fetch(pathToFileURL(filePath).toString());
-    const headers = new Headers(fileResponse.headers);
-    headers.set('Content-Security-Policy', contentSecurityPolicy);
+    if (!(await isReadableFile(filePath))) {
+      return new Response('Not found', { status: 404 });
+    }
 
-    return new Response(fileResponse.body, { status: fileResponse.status, headers });
+    try {
+      const fileResponse = await net.fetch(pathToFileURL(filePath).toString());
+      const headers = new Headers(fileResponse.headers);
+      headers.set('Content-Security-Policy', contentSecurityPolicy);
+
+      return new Response(fileResponse.body, { status: fileResponse.status, headers });
+    } catch (err: unknown) {
+      logger.debug('Renderer protocol asset read failed', {
+        pathname: url.pathname,
+        ...describeError(err),
+      });
+
+      return new Response('Not found', { status: 404 });
+    }
   });
 }

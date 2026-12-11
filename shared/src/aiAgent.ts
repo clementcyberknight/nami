@@ -156,6 +156,7 @@ export const agentAppSnapshotSchema = z.object({
   posTotalCents: z.number().int(),
   posPayment: z.enum(['cash', 'transfer', 'card', 'store_credit', 'split']),
   posSplitBreakdown: snapshotSplitBreakdownSchema.nullable(),
+  posCustomerName: z.string().nullable().optional(),
   hasCompletedReceipt: z.boolean(),
   lastReceiptOrderNumber: z.string().nullable(),
   inventory: z.array(snapshotInventoryItemSchema),
@@ -205,6 +206,15 @@ export const agentUiActionSchema = z.discriminatedUnion('kind', [
     itemId: z.string(),
   }),
   z.object({ kind: z.literal('pos_clear_cart') }),
+  z.object({
+    kind: z.literal('pos_set_customer'),
+    customerName: z.string().nullable(),
+    customerKey: z.string().nullable().optional(),
+    vipTier: z.enum(['regular', 'vip', 'owner_circle']).optional(),
+    allergies: z.string().optional(),
+    preferences: z.string().optional(),
+    recoveryContext: z.string().optional(),
+  }),
   z.object({
     kind: z.literal('pos_set_payment'),
     method: z.enum(['cash', 'transfer', 'card', 'store_credit']),

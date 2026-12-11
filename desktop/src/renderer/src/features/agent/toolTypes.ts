@@ -33,6 +33,7 @@ export const MAYA_TOOL_NAMES = [
   'pos_remove_item',
   'pos_clear_cart',
   'pos_get_cart',
+  'pos_set_customer',
   'pos_set_payment_method',
   'pos_open_split_payment',
   'pos_set_split_payment',

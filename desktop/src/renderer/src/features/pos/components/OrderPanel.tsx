@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { useState, type ComponentType } from 'react';
 import type { MemoryGuest } from '@pos/shared/memory';
 import { Chip } from '@/components/base/badges/chip';
 import { Button } from '@/components/base/buttons/button';
@@ -15,6 +15,7 @@ import {
   PrinterIcon,
   SplitIcon,
   TransferIcon,
+  UsersIcon,
   WalletIcon,
 } from '@/ui/icons';
 import { cx } from '@/utils/cx';
@@ -109,6 +110,7 @@ export function OrderPanel({
   onClear,
   onCharge,
 }: OrderPanelProps) {
+  const [customerOpen, setCustomerOpen] = useState(false);
   const isEmpty = lines.length === 0;
   const isSplit = payment === 'split';
 
@@ -132,21 +134,48 @@ export function OrderPanel({
             {totals.itemCount}
           </Chip>
         </div>
-        {!isEmpty && (
-          <Button variant="ghost" size="xs" onClick={onClear}>
-            Clear
-          </Button>
-        )}
+        <div className="flex items-center gap-1.5">
+          {!isEmpty && (
+            <Button variant="ghost" size="xs" onClick={onClear}>
+              Clear
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant={customerOpen || selectedCustomer !== null ? 'secondary' : 'ghost'}
+            size="xs"
+            iconOnly
+            leadingIcon={UsersIcon}
+            aria-label={
+              selectedCustomer !== null
+                ? `Customer: ${selectedCustomer.name}`
+                : 'Link customer to sale'
+            }
+            aria-expanded={customerOpen}
+            onClick={() => {
+              setCustomerOpen((open) => !open);
+            }}
+          />
+        </div>
       </header>
 
-      {/* Optional customer link backed by Relate memory graph */}
-      <CustomerLinkCard
-        customers={customers}
-        selectedCustomer={selectedCustomer}
-        isSavingCustomer={isSavingCustomer}
-        onSelectCustomer={onSelectCustomer}
-        onCreateCustomer={onCreateCustomer}
-      />
+      {/* Collapsible customer link backed by Relate memory graph */}
+      {(customerOpen || selectedCustomer !== null) && (
+        <CustomerLinkCard
+          expanded={customerOpen}
+          customers={customers}
+          selectedCustomer={selectedCustomer}
+          isSavingCustomer={isSavingCustomer}
+          onSelectCustomer={(customer) => {
+            onSelectCustomer(customer);
+            setCustomerOpen(false);
+          }}
+          onCreateCustomer={async (name, preferences) => {
+            await onCreateCustomer(name, preferences);
+            setCustomerOpen(false);
+          }}
+        />
+      )}
 
       {/* Recent charge receipt card with Print / View / Next Sale actions */}
       {lastReceipt !== null && isEmpty && (

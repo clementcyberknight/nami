@@ -279,9 +279,14 @@ export const handlePosGetCart: AgentToolHandler = (ctx) => {
       ? `split (${describeSplitBreakdown(splitBreakdown)})`
       : payment.replace('_', ' ');
 
+  const customerSummary =
+    ctx.posCart.selectedCustomer !== null
+      ? ` Customer: ${ctx.posCart.selectedCustomer.name}.`
+      : '';
+
   return {
     ok: true,
-    message: `Cart (${String(totals.itemCount)} items): ${lineSummary}. Subtotal ${formatMoney(totals.subtotalCents)}, tax (${taxLabel}) ${formatMoney(totals.taxCents)}, total ${formatMoney(totals.totalCents)}. Payment: ${paymentDesc}. Shift is ${shiftStatus}.`,
+    message: `Cart (${String(totals.itemCount)} items): ${lineSummary}. Subtotal ${formatMoney(totals.subtotalCents)}, tax (${taxLabel}) ${formatMoney(totals.taxCents)}, total ${formatMoney(totals.totalCents)}. Payment: ${paymentDesc}.${customerSummary} Shift is ${shiftStatus}.`,
     payload: {
       ok: true,
       itemCount: totals.itemCount,
@@ -289,7 +294,77 @@ export const handlePosGetCart: AgentToolHandler = (ctx) => {
       tax: formatMoney(totals.taxCents),
       total: formatMoney(totals.totalCents),
       payment: paymentDesc,
+      customer: ctx.posCart.selectedCustomer?.name ?? 'Walk-in',
       shiftStatus,
     },
+  };
+};
+
+export const handlePosSetCustomer: AgentToolHandler = (ctx, args) => {
+  const clear = readBoolean(args, 'clear') === true;
+  const rawName = (readString(args, 'customer_name') ?? '').trim();
+
+  if (clear || rawName === '' || /^walk[-\s]?in(?:\s+customer)?$/i.test(rawName)) {
+    ctx.posCart.selectCustomer(null);
+
+    return {
+      ok: true,
+      message: 'Unlinked the customer; the POS order is now set to Walk-in.',
+      payload: { ok: true, customer: null },
+      badge: makeBadge('Walk-in sale', 'neutral'),
+    };
+  }
+
+  const guests = ctx.memoryBriefing?.guests ?? [];
+  const lower = rawName.toLowerCase();
+
+  const matched =
+    guests.find((guest) => guest.name.toLowerCase() === lower) ??
+    guests.find((guest) => guest.name.toLowerCase().includes(lower));
+
+  const linked =
+    matched !== undefined
+      ? {
+          key: matched.key,
+          name: matched.name,
+          vipTier: matched.vipTier,
+          allergies: matched.allergies,
+          preferences: matched.preferences,
+          recoveryContext: matched.recoveryContext,
+        }
+      : {
+          key: lower.replace(/[^a-z0-9]+/g, '-'),
+          name: rawName,
+          vipTier: 'regular' as const,
+          allergies: '',
+          preferences: '',
+          recoveryContext: '',
+        };
+
+  ctx.posCart.selectCustomer(linked);
+
+  const notes: string[] = [];
+
+  if (linked.allergies !== '' && linked.allergies.toLowerCase() !== 'none noted') {
+    notes.push(`Allergy alert: ${linked.allergies}`);
+  }
+
+  if (linked.recoveryContext !== '') {
+    notes.push(`Note: ${linked.recoveryContext}`);
+  }
+
+  const extra = notes.length > 0 ? ` ${notes.join('. ')}.` : '';
+
+  return {
+    ok: true,
+    message: `Linked this POS sale to ${linked.name}.${extra}`,
+    payload: {
+      ok: true,
+      customer: linked.name,
+      vipTier: linked.vipTier,
+      allergies: linked.allergies,
+      recoveryContext: linked.recoveryContext,
+    },
+    badge: makeBadge(`Customer · ${linked.name}`, 'lime'),
   };
 };

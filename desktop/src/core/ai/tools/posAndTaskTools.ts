@@ -4,7 +4,7 @@ import { formatBpsPercent, parsePercentToBps, subtractMinor, sumMinor } from '@p
 import { badge, dollarsToCents, findProduct, usd, type CoreToolContext } from './shared';
 
 export function createPosAndTaskTools(ctx: CoreToolContext) {
-  const { snap, hooks, nextId, recalcCart } = ctx;
+  const { snap, hooks, relateMemory, nextId, recalcCart } = ctx;
 
   return {
     navigateToPage: tool({
@@ -197,6 +197,122 @@ export function createPosAndTaskTools(ctx: CoreToolContext) {
         );
 
         return { ok: true, product: product.name, quantity: capped, cartTotal: usd(snap.posTotalCents) };
+      },
+    }),
+
+    posSetCustomer: tool({
+      description:
+        'Link the current POS order/sale to a customer by name (or pass null / "walk-in" to unlink back to a walk-in sale). Checks Relate memory for existing customer allergies, preferences, or store credit notes, and saves new customers into Relate.',
+      inputSchema: z.object({
+        customerName: z
+          .string()
+          .nullable()
+          .describe('Customer name to link to this sale, or null / "walk-in" to unlink.'),
+        preferences: z.string().optional().describe('Optional note or preference when creating a new customer.'),
+      }),
+      execute: async ({ customerName, preferences }) => {
+        const callId = nextId('posSetCustomer');
+        const trimmed = customerName?.trim() ?? '';
+
+        if (trimmed === '' || /^walk[-\s]?in(?:\s+customer)?$/i.test(trimmed)) {
+          snap.posCustomerName = null;
+          hooks.onUiAction({ kind: 'pos_set_customer', customerName: null });
+          hooks.onStep(
+            {
+              toolCallId: callId,
+              toolName: 'posSetCustomer',
+              label: 'Unlinked customer from POS order',
+              state: 'result',
+              summary: 'Order is now set to Walk-in customer',
+            },
+            badge('Walk-in sale', 'neutral'),
+          );
+
+          return { ok: true, customerName: null, message: 'Sale set to Walk-in customer.' };
+        }
+
+        let matched = relateMemory
+          ?.getBriefing()
+          .guests.find((guest) => guest.name.toLowerCase() === trimmed.toLowerCase());
+
+        if (matched === undefined && relateMemory !== undefined) {
+          matched = relateMemory
+            .getBriefing()
+            .guests.find((guest) => guest.name.toLowerCase().includes(trimmed.toLowerCase()));
+        }
+
+        if (matched === undefined && relateMemory !== undefined) {
+          const upsertCommand =
+            preferences !== undefined && preferences.trim() !== ''
+              ? {
+                  kind: 'upsert_guest' as const,
+                  name: trimmed,
+                  vipTier: 'regular' as const,
+                  preferences: preferences.trim(),
+                }
+              : {
+                  kind: 'upsert_guest' as const,
+                  name: trimmed,
+                  vipTier: 'regular' as const,
+                };
+
+          const createdRes = await relateMemory.executeCommand(upsertCommand);
+          matched = createdRes.matchedGuests[0];
+        }
+
+        const resolvedName = matched?.name ?? trimmed;
+
+        const resolvedKey =
+          matched?.key ?? resolvedName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+        snap.posCustomerName = resolvedName;
+
+        hooks.onUiAction({
+          kind: 'pos_set_customer',
+          customerName: resolvedName,
+          customerKey: resolvedKey,
+          vipTier: matched?.vipTier ?? 'regular',
+          allergies: matched?.allergies ?? '',
+          preferences: matched?.preferences ?? preferences?.trim() ?? '',
+          recoveryContext: matched?.recoveryContext ?? '',
+        });
+
+        const alertNotes: string[] = [];
+
+        if (
+          matched !== undefined &&
+          matched.allergies !== '' &&
+          matched.allergies.toLowerCase() !== 'none noted'
+        ) {
+          alertNotes.push(`Allergy: ${matched.allergies}`);
+        }
+
+        if (matched !== undefined && matched.recoveryContext !== '') {
+          alertNotes.push(`Note: ${matched.recoveryContext}`);
+        }
+
+        hooks.onStep(
+          {
+            toolCallId: callId,
+            toolName: 'posSetCustomer',
+            label: `Linked POS order to ${resolvedName}`,
+            state: 'result',
+            summary:
+              alertNotes.length > 0
+                ? alertNotes.join(' · ')
+                : `Linked sale to customer ${resolvedName}`,
+          },
+          badge(`Customer · ${resolvedName}`, 'lime'),
+        );
+
+        return {
+          ok: true,
+          customerName: resolvedName,
+          vipTier: matched?.vipTier ?? 'regular',
+          allergies: matched?.allergies ?? '',
+          preferences: matched?.preferences ?? '',
+          recoveryContext: matched?.recoveryContext ?? '',
+        };
       },
     }),
 

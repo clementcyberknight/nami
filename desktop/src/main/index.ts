@@ -54,7 +54,7 @@ function startApp(): void {
       hardenDefaultSession(target, csp, logger);
 
       if (!target.isDevServer) {
-        handleAppProtocol(target.rendererDir, csp);
+        handleAppProtocol(target.rendererDir, csp, logger);
       }
 
       const paths = resolveAppStoragePaths({

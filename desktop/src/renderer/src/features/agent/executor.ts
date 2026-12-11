@@ -22,6 +22,7 @@ import {
   handlePosClearCart,
   handlePosGetCart,
   handlePosRemoveItem,
+  handlePosSetCustomer,
   handlePosSetQuantity,
   handleSearchProducts,
 } from './handlers/posCartHandlers';
@@ -68,6 +69,7 @@ const TOOL_REGISTRY: Readonly<Record<MayaToolName, AgentToolHandler>> = {
   pos_remove_item: handlePosRemoveItem,
   pos_clear_cart: handlePosClearCart,
   pos_get_cart: handlePosGetCart,
+  pos_set_customer: handlePosSetCustomer,
   pos_set_payment_method: handlePosSetPaymentMethod,
   pos_open_split_payment: handlePosOpenSplitPayment,
   pos_set_split_payment: handlePosSetSplitPayment,

@@ -176,6 +176,25 @@ export const MAYA_AGENT_TOOLS: readonly ZoomToolDefinition[] = [
   },
   {
     type: 'function',
+    name: 'pos_set_customer',
+    description:
+      'Link the current POS sale/order to a customer by name, or clear back to Walk-in customer. Checks known Relate customers for allergies, VIP status, preferences, or store credit notes.',
+    parameters: {
+      type: 'object',
+      properties: {
+        customer_name: {
+          type: 'string',
+          description: 'Customer name to link to the current POS sale (e.g. "Sarah Jenkins" or "Clement Mark").',
+        },
+        clear: {
+          type: 'boolean',
+          description: 'Set true to unlink the customer and return to a Walk-in sale.',
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
     name: 'pos_set_split_payment',
     description:
       'Configure split payment across multiple channels (cash, transfer, card, store_credit) in dollars. Use remaining_to when the user says "the rest on card/transfer/etc." so exact cent remainder is computed automatically.',
