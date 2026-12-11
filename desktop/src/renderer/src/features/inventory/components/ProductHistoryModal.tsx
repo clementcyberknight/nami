@@ -13,6 +13,7 @@ import type {
 const KIND_META: Readonly<Record<InventoryHistoryKind, { label: string; color: ChipColor }>> = {
   initial: { label: 'Initial stock', color: 'neutral' },
   restock: { label: 'Restocked', color: 'lime' },
+  recount: { label: 'Stock recount', color: 'cyan' },
   restock_reset: { label: 'Reset restock', color: 'orange' },
   sale: { label: 'POS sale', color: 'neutral' },
   refund: { label: 'Refund restock', color: 'cyan' },

@@ -17,6 +17,7 @@ import type {
   NewInventoryItem,
   ResetRestockResult,
   RestockItemInput,
+  SetStockCountInput,
 } from './types';
 
 const logger = createRendererLogger('inventory-store');
@@ -45,7 +46,7 @@ const persistedInventorySchema = z.object({
     z.object({
       id: z.string(),
       itemId: z.string(),
-      kind: z.enum(['initial', 'restock', 'restock_reset', 'sale', 'refund']),
+      kind: z.enum(['initial', 'restock', 'recount', 'restock_reset', 'sale', 'refund']),
       quantityDelta: z.number().int(),
       previousQuantity: z.number().int(),
       resultingQuantity: z.number().int(),
@@ -103,6 +104,7 @@ export interface InventoryContextValue {
   readonly getItemHistory: (itemId: string) => readonly InventoryHistoryEntry[];
   readonly addItem: (item: NewInventoryItem) => void;
   readonly restockItem: (input: RestockItemInput) => boolean;
+  readonly setStockCount: (input: SetStockCountInput) => boolean;
   readonly resetRestock: (itemId: string, entryId?: string) => ResetRestockResult;
   readonly deleteItem: (itemId: string) => boolean;
   readonly deductStock: (deductions: readonly StockAdjustment[]) => void;
@@ -242,6 +244,49 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
         current.map((item) =>
           item.id === target.id
             ? { ...item, quantity: resultingQuantity, expiresOn: nextExpiresOn }
+            : item,
+        ),
+      );
+      setHistory((current) => [entry, ...current]);
+
+      return true;
+    },
+    [items],
+  );
+
+  const setStockCount = useCallback(
+    (input: SetStockCountInput): boolean => {
+      const nextQty = Math.trunc(input.quantity);
+
+      if (!Number.isFinite(nextQty) || nextQty < 0) return false;
+      const target = items.find((item) => item.id === input.itemId);
+
+      if (target === undefined) return false;
+
+      const previousQuantity = target.quantity;
+      const delta = nextQty - previousQuantity;
+
+      const nextExpiresOn =
+        input.expiresOn !== undefined ? input.expiresOn : target.expiresOn;
+
+      const cleanNote = input.note?.trim() ?? '';
+
+      const entry: InventoryHistoryEntry = {
+        id: crypto.randomUUID(),
+        itemId: target.id,
+        kind: 'recount',
+        quantityDelta: delta,
+        previousQuantity,
+        resultingQuantity: nextQty,
+        note: cleanNote !== '' ? cleanNote : 'Physical stock recount',
+        createdAt: new Date().toISOString(),
+        resettable: false,
+      };
+
+      setItems((current) =>
+        current.map((item) =>
+          item.id === target.id
+            ? { ...item, quantity: nextQty, expiresOn: nextExpiresOn }
             : item,
         ),
       );
@@ -450,6 +495,7 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
       getItemHistory,
       addItem,
       restockItem,
+      setStockCount,
       resetRestock,
       deleteItem,
       deductStock,
@@ -462,6 +508,7 @@ export function InventoryProvider({ children }: { readonly children: ReactNode }
       getItemHistory,
       addItem,
       restockItem,
+      setStockCount,
       resetRestock,
       deleteItem,
       deductStock,

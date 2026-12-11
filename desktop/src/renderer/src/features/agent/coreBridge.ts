@@ -279,6 +279,20 @@ export function applyAgentUiAction(ctx: AgentAppController, action: AgentUiActio
       return;
     }
 
+    case 'inventory_set_stock': {
+      const setStockInput: MutableRestockInput = {
+        itemId: action.itemId,
+        quantity: action.quantity,
+      };
+
+      if (action.expiresOn !== undefined) setStockInput.expiresOn = action.expiresOn;
+
+      if (action.note !== undefined) setStockInput.note = action.note;
+      ctx.inventory.setStockCount(setStockInput);
+
+      return;
+    }
+
     case 'inventory_reset_restock':
       ctx.inventory.resetRestock(action.itemId, action.entryId);
 

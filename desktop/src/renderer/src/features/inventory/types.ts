@@ -42,6 +42,13 @@ export interface RestockItemInput {
   readonly note?: string | undefined;
 }
 
+export interface SetStockCountInput {
+  readonly itemId: string;
+  readonly quantity: number;
+  readonly expiresOn?: string | null | undefined;
+  readonly note?: string | undefined;
+}
+
 export interface ResetRestockResult {
   readonly ok: boolean;
   readonly revertedQuantity: number;

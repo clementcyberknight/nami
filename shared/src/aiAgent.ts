@@ -59,6 +59,7 @@ export type SnapshotInventoryItem = z.infer<typeof snapshotInventoryItemSchema>;
 export const INVENTORY_HISTORY_KINDS = [
   'initial',
   'restock',
+  'recount',
   'restock_reset',
   'sale',
   'refund',
@@ -251,6 +252,13 @@ export const agentUiActionSchema = z.discriminatedUnion('kind', [
     kind: z.literal('inventory_restock_product'),
     itemId: z.string(),
     quantity: z.number().int().min(1),
+    expiresOn: z.string().nullable().optional(),
+    note: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal('inventory_set_stock'),
+    itemId: z.string(),
+    quantity: z.number().int().min(0),
     expiresOn: z.string().nullable().optional(),
     note: z.string().optional(),
   }),

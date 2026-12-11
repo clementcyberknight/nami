@@ -7,6 +7,7 @@ import {
   handleInventoryGetSummary,
   handleInventoryResetRestock,
   handleInventoryRestockProduct,
+  handleInventorySetStock,
 } from './handlers/inventoryHandlers';
 import {
   handleGetDashboardSummary,
@@ -83,6 +84,7 @@ const TOOL_REGISTRY: Readonly<Record<MayaToolName, AgentToolHandler>> = {
   inventory_get_summary: handleInventoryGetSummary,
   inventory_add_product: handleInventoryAddProduct,
   inventory_restock_product: handleInventoryRestockProduct,
+  inventory_set_stock: handleInventorySetStock,
   inventory_get_product_history: handleInventoryGetProductHistory,
   inventory_reset_restock: handleInventoryResetRestock,
   inventory_delete_product: handleInventoryDeleteProduct,

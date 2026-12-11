@@ -261,6 +261,38 @@ function createHarness(isDemoSeeded = true) {
 
         return true;
       },
+      setStockCount: (input) => {
+        const target = items.find((it) => it.id === input.itemId);
+
+        if (target === undefined || input.quantity < 0) return false;
+        const nextQty = Math.trunc(input.quantity);
+
+        items = items.map((it) =>
+          it.id === input.itemId
+            ? {
+                ...it,
+                quantity: nextQty,
+                expiresOn: input.expiresOn !== undefined ? input.expiresOn : it.expiresOn,
+              }
+            : it,
+        );
+        history = [
+          {
+            id: `hist-recount-${String(history.length + 1)}`,
+            itemId: target.id,
+            kind: "recount",
+            quantityDelta: nextQty - target.quantity,
+            previousQuantity: target.quantity,
+            resultingQuantity: nextQty,
+            note: input.note ?? "Physical stock recount",
+            createdAt: "2026-12-09T12:10:00.000Z",
+            resettable: false,
+          },
+          ...history,
+        ];
+
+        return true;
+      },
       resetRestock: (itemId, entryId) => {
         const target = items.find((it) => it.id === itemId);
 
@@ -935,5 +967,36 @@ describe("Nami Agent unified tool suite", () => {
 
     expect(salesRes.ok).toBe(true);
     expect(salesRes.message).toContain("No sales transactions matched");
+  });
+
+  it("updates exact stock count on physical store recount via inventory_set_stock", () => {
+    const harness = createHarness();
+
+    const recountDown = executeAgentTool(
+      harness.getController(),
+      "inventory_set_stock",
+      {
+        query: "Grilled Chicken Bowl",
+        quantity: 7,
+        note: "Evening shelf recount",
+      },
+    );
+
+    expect(recountDown.ok).toBe(true);
+    expect(recountDown.message).toContain("7 bowls");
+    expect(recountDown.message).toContain("-13");
+    expect(harness.getState().items.find((i) => i.id === "i1")?.quantity).toBe(7);
+
+    const recountZero = executeAgentTool(
+      harness.getController(),
+      "inventory_set_stock",
+      {
+        query: "Iced Matcha Latte",
+        quantity: 0,
+      },
+    );
+
+    expect(recountZero.ok).toBe(true);
+    expect(harness.getState().items.find((i) => i.id === "i3")?.quantity).toBe(0);
   });
 });

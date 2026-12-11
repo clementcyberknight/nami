@@ -393,18 +393,18 @@ export const MAYA_AGENT_TOOLS: readonly ZoomToolDefinition[] = [
     type: 'function',
     name: 'inventory_restock_product',
     description:
-      'Restock an existing Inventory product by adding stock units (with optional expiry date YYYY-MM-DD and note).',
+      'Restock an existing Inventory product by ADDING newly arrived stock units to the current count (use inventory_set_stock instead when recounting the store to an exact total).',
     parameters: {
       type: 'object',
       properties: {
         query: {
           type: 'string',
-          description: 'Product name in Inventory (e.g. "Grilled Chicken Bowl").',
+          description: 'Product name, SKU, or barcode in Inventory.',
         },
         quantity: {
           type: 'integer',
           minimum: 1,
-          description: 'Whole number of stock units to add.',
+          description: 'Whole number of new stock units to add.',
         },
         expires_on: {
           type: 'string',
@@ -413,6 +413,35 @@ export const MAYA_AGENT_TOOLS: readonly ZoomToolDefinition[] = [
         note: {
           type: 'string',
           description: 'Optional restock note (e.g. "Morning supplier delivery").',
+        },
+      },
+      required: ['query', 'quantity'],
+    },
+  },
+  {
+    type: 'function',
+    name: 'inventory_set_stock',
+    description:
+      'Set the exact on-hand stock count of an existing Inventory product after a physical shelf recount or audit (e.g. "we recounted and have 12 milk left", "update yam to 30", or "set eggs to 0").',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Product name, SKU, or barcode in Inventory.',
+        },
+        quantity: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Exact new stock count on hand (0 or higher).',
+        },
+        expires_on: {
+          type: 'string',
+          description: 'Optional updated expiry date in YYYY-MM-DD format.',
+        },
+        note: {
+          type: 'string',
+          description: 'Optional recount note (e.g. "End-of-day shelf recount").',
         },
       },
       required: ['query', 'quantity'],

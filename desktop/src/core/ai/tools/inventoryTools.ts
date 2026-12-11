@@ -158,7 +158,7 @@ export function createInventoryTools(ctx: CoreToolContext) {
 
     restockInventoryProduct: tool({
       description:
-        'Restock an existing Inventory product by adding units (and optional updated expiry date or restock note).',
+        'Restock an existing Inventory product by ADDING newly arrived units to its current stock (use setInventoryStockCount instead when the user recounts the shelf and gives an exact total count).',
       inputSchema: z.object({
         productQuery: z.string().min(1),
         quantity: z.number().int().min(1),
@@ -241,6 +241,96 @@ export function createInventoryTools(ctx: CoreToolContext) {
           addedQuantity: quantity,
           previousQuantity: prevQty,
           resultingQuantity: nextQty,
+          unit: target.unit,
+        };
+      },
+    }),
+
+    setInventoryStockCount: tool({
+      description:
+        'Set the exact on-hand stock count of an Inventory product after a physical shelf recount or stock audit (e.g. "we recounted and have 12 left", "update milk stock to 25", or "set eggs to 0"). Records a recount entry in Product History.',
+      inputSchema: z.object({
+        productQuery: z.string().min(1),
+        quantity: z.number().int().min(0),
+        expiresOn: z.string().optional(),
+        note: z.string().optional(),
+      }),
+      execute: ({ productQuery, quantity, expiresOn, note }) => {
+        const callId = nextId('setInventoryStockCount');
+        const found = findProduct(snap.inventory, productQuery);
+        const target = found.exact ?? found.matches[0];
+
+        if (target === undefined) {
+          hooks.onStep({
+            toolCallId: callId,
+            toolName: 'setInventoryStockCount',
+            label: `Product "${productQuery}" not found`,
+            state: 'result',
+            summary: 'No matching Inventory product to update stock count',
+          });
+
+          return { ok: false as const, message: `No Inventory product matched "${productQuery}".` };
+        }
+
+        const prevQty = target.quantity;
+        const nextQty = Math.max(0, Math.trunc(quantity));
+        const delta = nextQty - prevQty;
+
+        const validExpiry =
+          expiresOn !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(expiresOn)
+            ? expiresOn
+            : undefined;
+
+        const cleanNote = note?.trim() ?? '';
+
+        target.quantity = nextQty;
+
+        if (validExpiry !== undefined) {
+          target.expiresOn = validExpiry;
+        }
+
+        snap.inventoryHistory.unshift({
+          id: `hist-${crypto.randomUUID()}`,
+          itemId: target.id,
+          kind: 'recount',
+          quantityDelta: delta,
+          previousQuantity: prevQty,
+          resultingQuantity: nextQty,
+          note: cleanNote !== '' ? cleanNote : 'Physical stock recount',
+          createdAt: new Date().toISOString(),
+          resettable: false,
+        });
+
+        const setStockAction: Extract<AgentUiAction, { kind: 'inventory_set_stock' }> = {
+          kind: 'inventory_set_stock',
+          itemId: target.id,
+          quantity: nextQty,
+        };
+
+        if (validExpiry !== undefined) setStockAction.expiresOn = validExpiry;
+
+        if (cleanNote !== '') setStockAction.note = cleanNote;
+        hooks.onUiAction(setStockAction);
+
+        const deltaLabel = delta >= 0 ? `+${String(delta)}` : String(delta);
+
+        hooks.onStep(
+          {
+            toolCallId: callId,
+            toolName: 'setInventoryStockCount',
+            label: `Recounted ${target.name} to ${String(nextQty)} ${target.unit}`,
+            state: 'result',
+            summary: `Stock updated from ${String(prevQty)} → ${String(nextQty)} ${target.unit} (${deltaLabel})`,
+          },
+          badge(`${target.name} · ${String(nextQty)} ${target.unit}`, 'blue'),
+        );
+
+        return {
+          ok: true as const,
+          product: target.name,
+          previousQuantity: prevQty,
+          resultingQuantity: nextQty,
+          delta,
           unit: target.unit,
         };
       },

@@ -47,6 +47,7 @@ export const MAYA_TOOL_NAMES = [
   'inventory_get_summary',
   'inventory_add_product',
   'inventory_restock_product',
+  'inventory_set_stock',
   'inventory_get_product_history',
   'inventory_reset_restock',
   'inventory_delete_product',

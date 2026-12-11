@@ -192,6 +192,65 @@ export const handleInventoryRestockProduct: AgentToolHandler = (ctx, args) => {
   };
 };
 
+export const handleInventorySetStock: AgentToolHandler = (ctx, args) => {
+  const query = readString(args, 'query') ?? '';
+  const quantityRaw = readNumber(args, 'quantity');
+  const expiresRaw = readString(args, 'expires_on');
+  const note = readString(args, 'note');
+
+  if (!query || quantityRaw === undefined || quantityRaw < 0) {
+    return {
+      ok: false,
+      message: 'Provide the product name and the exact stock count (0 or higher).',
+      payload: { ok: false },
+    };
+  }
+
+  const found = matchInventoryProducts(ctx.inventory.items, query);
+  const target = found.exact ?? found.matches[0];
+
+  if (target === undefined) {
+    return {
+      ok: false,
+      message: `No Inventory product matched "${query}".`,
+      payload: { ok: false },
+    };
+  }
+
+  const nextQuantity = Math.trunc(quantityRaw);
+  const previousQuantity = target.quantity;
+  const delta = nextQuantity - previousQuantity;
+
+  const expiresOn =
+    expiresRaw !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(expiresRaw) ? expiresRaw : undefined;
+
+  const setInput: MutableRestockInput = {
+    itemId: target.id,
+    quantity: nextQuantity,
+  };
+
+  if (expiresOn !== undefined) setInput.expiresOn = expiresOn;
+
+  if (note !== undefined && note !== '') setInput.note = note;
+  ctx.inventory.setStockCount(setInput);
+
+  const deltaLabel = delta >= 0 ? `+${String(delta)}` : String(delta);
+
+  return {
+    ok: true,
+    message: `Updated ${target.name} stock count to ${String(nextQuantity)} ${target.unit} (was ${String(previousQuantity)}, ${deltaLabel}).`,
+    payload: {
+      ok: true,
+      product: target.name,
+      previousQuantity,
+      resultingQuantity: nextQuantity,
+      delta,
+      unit: target.unit,
+    },
+    badge: makeBadge(`${target.name} · ${String(nextQuantity)} ${target.unit}`, 'blue'),
+  };
+};
+
 export const handleInventoryGetProductHistory: AgentToolHandler = (ctx, args) => {
   const query = readString(args, 'query') ?? '';
   const openModal = readBoolean(args, 'open_modal') ?? false;
