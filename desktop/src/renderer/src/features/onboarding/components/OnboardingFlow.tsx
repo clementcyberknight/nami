@@ -11,13 +11,14 @@ import { Button } from '@/components/base/buttons/button';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Input } from '@/components/base/input/input';
 import { Radio, RadioGroup } from '@/components/base/radio/radio';
+import { WakeWordEnrollmentPanel } from '@/features/voice';
 import { ChevronLeftIcon } from '@/ui/icons';
 import { REVENUE_OPTIONS, TEAM_SIZE_OPTIONS, type BandOption } from '../options';
 import { StepDots } from './StepDots';
 
-type OnboardingStep = 1 | 2 | 3;
+type OnboardingStep = 1 | 2 | 3 | 4;
 
-const TOTAL_STEPS = 3;
+const TOTAL_STEPS = 4;
 
 /** White field with a hairline border that turns black on focus. */
 const FIELD_CLASS_NAME =
@@ -32,6 +33,7 @@ const HEADINGS: Readonly<Record<OnboardingStep, StepHeading>> = {
   1: { lead: 'Welcome!', title: "Let's create your profile." },
   2: { lead: "Let's tailor the experience.", title: "What's your monthly revenue?" },
   3: { lead: 'Almost there.', title: 'How big is your team?' },
+  4: { lead: 'Hands-free voice.', title: 'Teach Nami your voice.' },
 };
 
 interface OnboardingFlowProps {
@@ -86,6 +88,7 @@ export function OnboardingFlow({ saveError, onSubmit }: OnboardingFlowProps) {
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [revenueBand, setRevenueBand] = useState<RevenueBand | null>(null);
   const [teamSizeBand, setTeamSizeBand] = useState<TeamSizeBand | null>(null);
+  const [wakeWordReady, setWakeWordReady] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
 
   const clearFieldError = (field: keyof FieldErrors): void => {
@@ -138,12 +141,15 @@ export function OnboardingFlow({ saveError, onSubmit }: OnboardingFlowProps) {
 
     if (!parsedTeam.success) return;
     setTeamSizeBand(parsedTeam.data);
+    setStep(4);
+  };
 
+  const finishOnboarding = (): void => {
     const profile = saveOnboardingInputSchema.safeParse({
       businessName,
       ownerName,
       revenueBand,
-      teamSizeBand: parsedTeam.data,
+      teamSizeBand,
     });
 
     if (!profile.success) {
@@ -156,7 +162,7 @@ export function OnboardingFlow({ saveError, onSubmit }: OnboardingFlowProps) {
   };
 
   const goBack = (): void => {
-    setStep((current) => (current === 3 ? 2 : 1));
+    setStep((current) => (current === 4 ? 3 : current === 3 ? 2 : 1));
   };
 
   const heading = HEADINGS[step];
@@ -261,6 +267,42 @@ export function OnboardingFlow({ saveError, onSubmit }: OnboardingFlowProps) {
               value={teamSizeBand}
               onSelect={handleTeamSizeSelect}
             />
+          )}
+
+          {step === 4 && (
+            <div className="flex flex-col gap-5">
+              <WakeWordEnrollmentPanel
+                variant="onboarding"
+                defaultSpeakerName={ownerName.trim() !== '' ? ownerName.trim() : 'Owner'}
+                onStatusChange={(next) => {
+                  setWakeWordReady(next.isReady);
+                }}
+              />
+
+              <div className="flex items-center justify-between border-t border-separator-border pt-3.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="small"
+                  onClick={finishOnboarding}
+                  className="rounded-lg px-2.5 text-caption-1-medium text-text-secondary"
+                >
+                  Skip for now
+                </Button>
+
+                {wakeWordReady && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="small"
+                    onClick={finishOnboarding}
+                    className="rounded-xl px-4 text-caption-1-semibold"
+                  >
+                    Continue
+                  </Button>
+                )}
+              </div>
+            </div>
           )}
 
           {saveError !== null && (

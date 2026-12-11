@@ -58,6 +58,7 @@ export function createIpcHandlers(deps: HandlerDependencies): IpcHandlerMap {
     'voice:submitToolOutput': (input) => deps.voiceBridge.submitToolOutput(input),
     'voice:interrupt': (input) => deps.voiceBridge.interrupt(input),
     'voice:updateContext': (input) => deps.voiceBridge.updateContext(input),
+    'wakeWord:execute': (input) => deps.coreSupervisor.executeWakeWordCommand(input),
   };
 }
 

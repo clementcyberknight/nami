@@ -43,7 +43,10 @@ export const SCHEMA_DDL: readonly string[] = [
   'CREATE FULLTEXT INDEX guest_ft IF NOT EXISTS FOR (g:Guest) ON EACH [g.name, g.allergies, g.preferences, g.recoveryContext]',
 ];
 
-export function applySchemaAndPrepareGraph(runner: RelateSchemaRunner): void {
+export function applySchemaAndPrepareGraph(
+  runner: RelateSchemaRunner,
+  seedDemoData = true,
+): void {
   for (const ddl of SCHEMA_DDL) {
     runner.execDdl(ddl);
   }
@@ -56,6 +59,22 @@ export function applySchemaAndPrepareGraph(runner: RelateSchemaRunner): void {
     logger.info('Opened existing Relate memory graph', {
       storePath: runner.storePath,
       nodeCount: existingNodes,
+    });
+
+    return;
+  }
+
+  if (!seedDemoData) {
+    runner.runInTransaction(() => {
+      runner.query(
+        `UNWIND $topics AS topicName
+         MERGE (t:Entity:Topic {name: topicName})
+         SET t.entityKey = 'topic:' + toLower(topicName)`,
+        { topics: [...MEMORY_TOPICS] },
+      );
+    });
+    logger.info('Initialized fresh unseeded Relate memory graph', {
+      storePath: runner.storePath,
     });
 
     return;

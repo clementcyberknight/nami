@@ -5,6 +5,7 @@ import {
   memoryCommandSchema,
   proactiveReminderEventSchema,
 } from './memory.ts';
+import { wakeWordCommandResultSchema, wakeWordCommandSchema } from './wakeWord.ts';
 
 export const AI_PROVIDER_IDS = ['auto', 'deepseek', 'openai'] as const;
 
@@ -375,6 +376,11 @@ export const mainToCoreMessageSchema = z.discriminatedUnion('type', [
     resolvedConfig: resolvedAiConfigSchema.optional(),
   }),
   z.object({
+    type: z.literal('wake_word_command'),
+    requestId: z.string(),
+    command: wakeWordCommandSchema,
+  }),
+  z.object({
     type: z.literal('shutdown'),
   }),
 ]);
@@ -396,6 +402,16 @@ export const coreToMainMessageSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('memory_error'),
+    requestId: z.string(),
+    message: z.string(),
+  }),
+  z.object({
+    type: z.literal('wake_word_result'),
+    requestId: z.string(),
+    result: wakeWordCommandResultSchema,
+  }),
+  z.object({
+    type: z.literal('wake_word_error'),
     requestId: z.string(),
     message: z.string(),
   }),

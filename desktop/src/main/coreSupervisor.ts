@@ -1,5 +1,5 @@
 import { BrowserWindow, Notification, utilityProcess, type UtilityProcess } from 'electron';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   coreToMainMessageSchema,
   type AgentChatStreamEvent,
@@ -9,14 +9,16 @@ import {
 import { IPC_PUSH_CHANNELS } from '@pos/shared/ipcChannels';
 import type { IpcWirePayload } from '@pos/shared/json';
 import type { MemoryCommand, MemoryCommandResult, ProactiveReminderEvent } from '@pos/shared/memory';
+import type { WakeWordCommand, WakeWordCommandResult } from '@pos/shared/wakeWord';
 import { resolveAiEnvConfig } from './aiEnvConfig';
 import type { Logger } from './logger';
 
 const MEMORY_COMMAND_TIMEOUT_MS = 8_000;
 const MEMORY_INGEST_TIMEOUT_MS = 16_000;
+const WAKE_WORD_COMMAND_TIMEOUT_MS = 10_000;
 
-interface PendingMemoryCall {
-  readonly resolve: (result: MemoryCommandResult) => void;
+interface PendingRpcCall<T> {
+  readonly resolve: (result: T) => void;
   readonly reject: (err: Error) => void;
   readonly timer: ReturnType<typeof setTimeout>;
 }
@@ -45,6 +47,8 @@ function buildCoreProcessEnv(relateMemoryPath: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   env.NODE_ENV = process.env.NODE_ENV ?? 'production';
   env.RELATE_MEMORY_PATH = relateMemoryPath;
+  env.WAKE_WORD_PROFILE_PATH = join(dirname(relateMemoryPath), 'wake-word-profile.json');
+  env.WAKE_WORD_MODELS_DIR = join(import.meta.dirname, '../../resources/models');
 
   for (const key of ALLOWLISTED_OS_ENV_KEYS) {
     const val = process.env[key];
@@ -61,6 +65,7 @@ export interface CoreSupervisor {
   readonly runChatTurn: (input: AgentRunChatInput) => boolean;
   readonly cancelChatTurn: (requestId: string) => boolean;
   readonly executeMemoryCommand: (command: MemoryCommand) => Promise<MemoryCommandResult>;
+  readonly executeWakeWordCommand: (command: WakeWordCommand) => Promise<WakeWordCommandResult>;
   readonly shutdown: () => Promise<void>;
 }
 
@@ -101,12 +106,19 @@ export function createCoreSupervisor(
   let child: UtilityProcess | null = null;
   let shuttingDown = false;
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
-  const pendingMemoryCalls = new Map<string, PendingMemoryCall>();
+  const pendingMemoryCalls = new Map<string, PendingRpcCall<MemoryCommandResult>>();
+  const pendingWakeWordCalls = new Map<string, PendingRpcCall<WakeWordCommandResult>>();
 
   const failPendingMemoryCalls = (reason: string): void => {
     for (const [reqId, pending] of pendingMemoryCalls.entries()) {
       clearTimeout(pending.timer);
       pendingMemoryCalls.delete(reqId);
+      pending.reject(new Error(reason));
+    }
+
+    for (const [reqId, pending] of pendingWakeWordCalls.entries()) {
+      clearTimeout(pending.timer);
+      pendingWakeWordCalls.delete(reqId);
       pending.reject(new Error(reason));
     }
   };
@@ -163,6 +175,22 @@ export function createCoreSupervisor(
         if (pending !== undefined) {
           clearTimeout(pending.timer);
           pendingMemoryCalls.delete(msg.requestId);
+          pending.reject(new Error(msg.message));
+        }
+      } else if (msg.type === 'wake_word_result') {
+        const pending = pendingWakeWordCalls.get(msg.requestId);
+
+        if (pending !== undefined) {
+          clearTimeout(pending.timer);
+          pendingWakeWordCalls.delete(msg.requestId);
+          pending.resolve(msg.result);
+        }
+      } else if (msg.type === 'wake_word_error') {
+        const pending = pendingWakeWordCalls.get(msg.requestId);
+
+        if (pending !== undefined) {
+          clearTimeout(pending.timer);
+          pendingWakeWordCalls.delete(msg.requestId);
           pending.reject(new Error(msg.message));
         }
       }
@@ -240,6 +268,25 @@ export function createCoreSupervisor(
         }
 
         postToCore(memoryMessage);
+      });
+    },
+
+    async executeWakeWordCommand(command: WakeWordCommand): Promise<WakeWordCommandResult> {
+      const requestId = crypto.randomUUID();
+
+      return new Promise<WakeWordCommandResult>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pendingWakeWordCalls.delete(requestId);
+          reject(new Error('Local wake-word ONNX command timed out'));
+        }, WAKE_WORD_COMMAND_TIMEOUT_MS);
+
+        pendingWakeWordCalls.set(requestId, { resolve, reject, timer });
+
+        postToCore({
+          type: 'wake_word_command',
+          requestId,
+          command,
+        });
       });
     },
 

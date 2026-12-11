@@ -86,6 +86,7 @@ export function FloatingVoiceOrb() {
     dismissProactiveReminder,
     toggleVoiceSession,
     stopVoiceSession,
+    wakeStandbyListening,
   } = useMayaAgent();
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -282,7 +283,12 @@ export function FloatingVoiceOrb() {
       <div
         role="button"
         tabIndex={0}
-        aria-label={`Nami voice assistant, ${orbPose}. Click to ${voiceActive ? 'stop or interrupt' : 'start talking'}. Drag to move.`}
+        title={
+          wakeStandbyListening && !voiceActive
+            ? 'Listening offline for "Hey Nami" · Click to talk'
+            : undefined
+        }
+        aria-label={`Nami voice assistant, ${orbPose}${wakeStandbyListening && !voiceActive ? ', listening for Hey Nami' : ''}. Click to ${voiceActive ? 'stop or interrupt' : 'start talking'}. Drag to move.`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishDrag}

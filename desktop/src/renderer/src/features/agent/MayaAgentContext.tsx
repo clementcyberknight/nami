@@ -13,8 +13,10 @@ import type { ChatToolBadge } from '@pos/shared/chat';
 import type { MemoryBriefing, MemoryCommand, MemoryCommandResult } from '@pos/shared/memory';
 import type { Result } from '@pos/shared/result';
 import type { SaveVoiceAgentSettingsInput, VoiceAgentSettings } from '@pos/shared/voiceAgent';
+import type { WakeWordSensitivity, WakeWordStatus } from '@pos/shared/wakeWord';
 import { useRelateMemory } from '@/api/useRelateMemory';
 import { useVoiceAgentSettings } from '@/api/useVoiceAgent';
+import { useWakeWord, type EnrollWakeWordSampleOutcome } from '@/api/useWakeWord';
 import { useChatThreads } from '@/features/chat/ChatThreadsContext';
 import { useInventory } from '@/features/inventory';
 import { useStoreOperations } from '@/features/operations';
@@ -27,6 +29,7 @@ import type { AgentAppController } from './executor';
 import { useChatAgentSession } from './hooks/useChatAgentSession';
 import { useLiveVoiceSession } from './hooks/useLiveVoiceSession';
 import { useProactiveReminders } from './hooks/useProactiveReminders';
+import { useWakeWordStandby } from './hooks/useWakeWordStandby';
 
 export interface MayaAgentContextValue {
   readonly voiceSettings: VoiceAgentSettings;
@@ -52,6 +55,21 @@ export interface MayaAgentContextValue {
   readonly dismissProactiveReminder: () => void;
   readonly toggleVoiceSession: () => Promise<void>;
   readonly stopVoiceSession: () => Promise<void>;
+  readonly wakeWordStatus: WakeWordStatus;
+  readonly isWakeWordLoading: boolean;
+  readonly wakeStandbyListening: boolean;
+  readonly setIsEnrollingWakeWord: (enrolling: boolean) => void;
+  readonly refreshWakeWordStatus: () => Promise<void>;
+  readonly enrollWakeWordSample: (
+    pcm16Base64: string,
+    speakerLabel?: string,
+  ) => Promise<EnrollWakeWordSampleOutcome>;
+  readonly removeLastWakeWordSample: () => Promise<WakeWordStatus>;
+  readonly clearWakeWordSamples: () => Promise<WakeWordStatus>;
+  readonly updateWakeWordSettings: (input: {
+    readonly enabled?: boolean;
+    readonly sensitivity?: WakeWordSensitivity;
+  }) => Promise<WakeWordStatus>;
   readonly isChatThinking: boolean;
   readonly thinkingLabel: string;
   readonly selectedProvider: AiProviderId;
@@ -78,6 +96,7 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
   } = useVoiceAgentSettings();
 
   const { memoryBriefing, executeMemoryCommand, refreshMemoryBriefing } = useRelateMemory();
+  const wakeWord = useWakeWord();
 
   const memoryBriefingRef = useRef<MemoryBriefing | null>(memoryBriefing);
   useEffect(() => {
@@ -177,6 +196,22 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
     await voice.toggleVoiceSession();
   }, [proactive, voice]);
 
+  const handleWakeWordDetected = useCallback(async (): Promise<void> => {
+    if (voice.voiceActive || voice.voiceConnecting) return;
+    proactive.dismissProactiveReminder();
+    await voice.toggleVoiceSession();
+  }, [proactive, voice]);
+
+  const { wakeStandbyListening } = useWakeWordStandby({
+    wakeWordStatus: wakeWord.wakeWordStatus,
+    isVoiceConfigured: voiceSettings.isConfigured,
+    voiceActive: voice.voiceActive,
+    voiceConnecting: voice.voiceConnecting,
+    proactiveSpeaking: proactive.proactiveSpeaking,
+    isEnrollingWakeWord: wakeWord.isEnrollingWakeWord,
+    onWakeWordDetected: handleWakeWordDetected,
+  });
+
   const value = useMemo<MayaAgentContextValue>(
     () => ({
       voiceSettings,
@@ -189,6 +224,15 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
       ...voice,
       orbPose: effectiveOrbPose,
       toggleVoiceSession: toggleOrInterruptVoice,
+      wakeWordStatus: wakeWord.wakeWordStatus,
+      isWakeWordLoading: wakeWord.isWakeWordLoading,
+      wakeStandbyListening,
+      setIsEnrollingWakeWord: wakeWord.setIsEnrollingWakeWord,
+      refreshWakeWordStatus: wakeWord.refreshWakeWordStatus,
+      enrollWakeWordSample: wakeWord.enrollWakeWordSample,
+      removeLastWakeWordSample: wakeWord.removeLastWakeWordSample,
+      clearWakeWordSamples: wakeWord.clearWakeWordSamples,
+      updateWakeWordSettings: wakeWord.updateWakeWordSettings,
       ...proactive,
       ...chat,
     }),
@@ -203,6 +247,8 @@ export function MayaAgentProvider({ children }: { readonly children: ReactNode }
       voice,
       effectiveOrbPose,
       toggleOrInterruptVoice,
+      wakeWord,
+      wakeStandbyListening,
       proactive,
       chat,
     ],

@@ -1,4 +1,4 @@
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import {
   mainToCoreMessageSchema,
   type CoreToMainMessage,
@@ -9,6 +9,7 @@ import { runPersonalAgentTurn } from './ai/personalAgent';
 import { createCoreLogger, describeCoreError } from './logger';
 import { RelateMemoryClient } from './memory/relateClient';
 import type { CoreParentPort } from './process';
+import { WakeWordEngine } from './voice/wakeWordEngine';
 
 function resolveDefaultMemoryPath(cwd: string): string {
   const envPath = process.env.RELATE_MEMORY_PATH?.trim() ?? '';
@@ -19,12 +20,28 @@ function resolveDefaultMemoryPath(cwd: string): string {
   return join(repoRoot, 'data', 'memory.rl');
 }
 
+function resolveDefaultWakeWordModelsDir(cwd: string): string {
+  const envDir = process.env.WAKE_WORD_MODELS_DIR?.trim() ?? '';
+
+  if (envDir !== '') return envDir;
+  const repoRoot = basename(cwd).toLowerCase() === 'desktop' ? resolve(cwd, '..') : resolve(cwd);
+
+  return join(repoRoot, 'desktop', 'resources', 'models');
+}
+
 const logger = createCoreLogger('bootstrap');
 const memoryPath = resolveDefaultMemoryPath(process.cwd());
 
+const wakeWordProfilePath =
+  (process.env.WAKE_WORD_PROFILE_PATH?.trim() ?? '') !== ''
+    ? (process.env.WAKE_WORD_PROFILE_PATH?.trim() ?? '')
+    : join(dirname(memoryPath), 'wake-word-profile.json');
+
+const wakeWordModelsDir = resolveDefaultWakeWordModelsDir(process.cwd());
+
 // CLI seed mode (`npm run seed`): initializes ./data/memory.rl, prints stats JSON, and exits cleanly.
 if (process.argv.includes('--seed')) {
-  const client = new RelateMemoryClient(memoryPath);
+  const client = new RelateMemoryClient(memoryPath, { seedDemoData: true });
   const briefing = client.getBriefing();
   client.close();
   process.stdout.write(
@@ -46,7 +63,13 @@ if (process.argv.includes('--seed')) {
   process.exit(0);
 }
 
-const relateMemory = new RelateMemoryClient(memoryPath);
+const relateMemory = new RelateMemoryClient(memoryPath, { seedDemoData: false });
+
+const wakeWordEngine = new WakeWordEngine({
+  profilePath: wakeWordProfilePath,
+  modelsDir: wakeWordModelsDir,
+});
+
 const activeAborts = new Map<string, AbortController>();
 
 const candidatePort: CoreParentPort | null | undefined =
@@ -163,6 +186,28 @@ function handleMainMessage(msg: MainToCoreMessage): void {
             type: 'memory_error',
             requestId: msg.requestId,
             message: cause instanceof Error ? cause.message : 'Relate graph command failed',
+          });
+        });
+
+      return;
+    }
+
+    case 'wake_word_command': {
+      wakeWordEngine
+        .executeCommand(msg.command)
+        .then((result) => {
+          sendToMain({
+            type: 'wake_word_result',
+            requestId: msg.requestId,
+            result,
+          });
+        })
+        .catch((cause: unknown) => {
+          logger.error('Local wake-word ONNX command failed', describeCoreError(cause));
+          sendToMain({
+            type: 'wake_word_error',
+            requestId: msg.requestId,
+            message: cause instanceof Error ? cause.message : 'Wake-word engine failed',
           });
         });
 

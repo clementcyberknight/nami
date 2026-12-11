@@ -15,7 +15,8 @@
     "./onboarding": "./src/onboarding.ts",
     "./receipt": "./src/receipt.ts",
     "./result": "./src/result.ts",
-    "./voiceAgent": "./src/voiceAgent.ts"
+    "./voiceAgent": "./src/voiceAgent.ts",
+    "./wakeWord": "./src/wakeWord.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

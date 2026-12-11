@@ -51,7 +51,10 @@ export class RelateMemoryClient {
   private writeChain: Promise<void> = Promise.resolve();
   private closed = false;
 
-  public constructor(storePath: string) {
+  public constructor(
+    storePath: string,
+    options?: { readonly seedDemoData?: boolean },
+  ) {
     if (storePath !== ':memory:') {
       mkdirSync(dirname(storePath), { recursive: true });
     }
@@ -61,7 +64,7 @@ export class RelateMemoryClient {
     this.db = Database.open(storePath, { readOnly: false });
     this.conn = this.db.connect();
     this.conn.setStatementTimeout(5_000);
-    applySchemaAndPrepareGraph(this.schemaRunner());
+    applySchemaAndPrepareGraph(this.schemaRunner(), options?.seedDemoData ?? true);
   }
 
   private query(cypher: string, params?: Record<string, ParamValue>): Row[] {

@@ -20,6 +20,7 @@ export const IPC_CHANNELS = {
   voiceSubmitToolOutput: 'voice:submitToolOutput',
   voiceInterrupt: 'voice:interrupt',
   voiceUpdateContext: 'voice:updateContext',
+  wakeWordExecute: 'wakeWord:execute',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

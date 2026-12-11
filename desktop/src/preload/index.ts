@@ -67,6 +67,7 @@ const api: PosDesktopApi = {
   submitVoiceToolOutput: (input) => invoke(IPC_CHANNELS.voiceSubmitToolOutput, input),
   interruptVoiceSession: (input) => invoke(IPC_CHANNELS.voiceInterrupt, input),
   updateVoiceSessionContext: (input) => invoke(IPC_CHANNELS.voiceUpdateContext, input),
+  executeWakeWordCommand: (input) => invoke(IPC_CHANNELS.wakeWordExecute, input),
   onVoiceAgentEvent: (listener: (event: VoiceBridgeServerEvent) => void): (() => void) => {
     const handler = (_ipcEvent: IpcRendererEvent, rawPayload: IpcWirePayload): void => {
       const parsed = voiceBridgeServerEventSchema.safeParse(rawPayload);

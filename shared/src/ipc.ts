@@ -43,6 +43,12 @@ import {
   type VoiceSessionSubmitToolOutputInput,
   type VoiceSessionUpdateContextInput,
 } from './voiceAgent.ts';
+import {
+  wakeWordCommandResultSchema,
+  wakeWordCommandSchema,
+  type WakeWordCommand,
+  type WakeWordCommandResult,
+} from './wakeWord.ts';
 
 export const appInfoSchema = z.object({
   name: z.string(),
@@ -73,6 +79,7 @@ interface IpcTypes {
   [IPC_CHANNELS.voiceSubmitToolOutput]: { input: VoiceSessionSubmitToolOutputInput; output: boolean };
   [IPC_CHANNELS.voiceInterrupt]: { input: VoiceSessionInterruptInput; output: boolean };
   [IPC_CHANNELS.voiceUpdateContext]: { input: VoiceSessionUpdateContextInput; output: boolean };
+  [IPC_CHANNELS.wakeWordExecute]: { input: WakeWordCommand; output: WakeWordCommandResult };
 }
 
 export type IpcInput<C extends IpcChannel> = IpcTypes[C]['input'];
@@ -104,6 +111,7 @@ export const ipcContract: IpcContract = {
   [IPC_CHANNELS.voiceSubmitToolOutput]: { input: voiceSessionSubmitToolOutputInputSchema, output: z.boolean() },
   [IPC_CHANNELS.voiceInterrupt]: { input: voiceSessionInterruptInputSchema, output: z.boolean() },
   [IPC_CHANNELS.voiceUpdateContext]: { input: voiceSessionUpdateContextInputSchema, output: z.boolean() },
+  [IPC_CHANNELS.wakeWordExecute]: { input: wakeWordCommandSchema, output: wakeWordCommandResultSchema },
 };
 
 export interface PosDesktopApi {
@@ -127,4 +135,5 @@ export interface PosDesktopApi {
   readonly interruptVoiceSession: (input: VoiceSessionInterruptInput) => Promise<Result<boolean>>;
   readonly updateVoiceSessionContext: (input: VoiceSessionUpdateContextInput) => Promise<Result<boolean>>;
   readonly onVoiceAgentEvent: (listener: (event: VoiceBridgeServerEvent) => void) => () => void;
+  readonly executeWakeWordCommand: (input: WakeWordCommand) => Promise<Result<WakeWordCommandResult>>;
 }
