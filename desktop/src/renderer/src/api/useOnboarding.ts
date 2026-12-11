@@ -10,6 +10,7 @@ export type OnboardingLoadState =
 
 export interface UseOnboardingResult {
   readonly state: OnboardingLoadState;
+  readonly isDemoSeeded: boolean;
   readonly saveError: string | null;
   readonly submitProfile: (input: SaveOnboardingInput) => Promise<void>;
   readonly resetProfile: () => Promise<void>;
@@ -21,15 +22,25 @@ const PROVISIONING_SKELETON_MS = 450;
 
 export function useOnboarding(): UseOnboardingResult {
   const [state, setState] = useState<OnboardingLoadState>({ status: 'loading' });
+  const [isDemoSeeded, setIsDemoSeeded] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    window.posDesktop
-      .getOnboardingProfile()
-      .then((result) => {
-        if (!active) return;
+    const lifecycle = { active: true };
+
+    void (async () => {
+      try {
+        const [result, infoRes] = await Promise.all([
+          window.posDesktop.getOnboardingProfile(),
+          window.posDesktop.getAppInfo(),
+        ]);
+
+        if (!lifecycle.active) return;
+
+        if (infoRes.ok) {
+          setIsDemoSeeded(infoRes.data.isDemoSeeded);
+        }
 
         if (!result.ok) {
           setState({ status: 'error', message: result.error.message });
@@ -42,17 +53,17 @@ export function useOnboarding(): UseOnboardingResult {
             ? { status: 'needs_onboarding' }
             : { status: 'ready', profile: result.data },
         );
-      })
-      .catch((cause: unknown) => {
-        if (!active) return;
+      } catch (cause: unknown) {
+        if (!lifecycle.active) return;
         setState({
           status: 'error',
           message: cause instanceof Error ? cause.message : 'Unable to load workspace profile',
         });
-      });
+      }
+    })();
 
     return () => {
-      active = false;
+      lifecycle.active = false;
     };
   }, [reloadToken]);
 
@@ -99,7 +110,7 @@ export function useOnboarding(): UseOnboardingResult {
     setReloadToken((n) => n + 1);
   }, []);
 
-  return { state, saveError, submitProfile, resetProfile, retryLoad };
+  return { state, isDemoSeeded, saveError, submitProfile, resetProfile, retryLoad };
 }
 
 function wait(ms: number): Promise<void> {

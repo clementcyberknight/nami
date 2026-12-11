@@ -26,9 +26,10 @@ export function buildAgentAppSnapshot(
     recordedSales: ctx.operations.recordedSales,
     refundedSaleIds: ctx.operations.refundedSaleIds,
     inventoryItems: ctx.inventory.items,
+    includeSampleBaseline: ctx.navigation.isDemoSeeded,
   });
 
-  const sampleSales = getSampleSales('30d', now);
+  const sampleSales = ctx.navigation.isDemoSeeded ? getSampleSales('30d', now) : [];
   const seenIds = new Set<string>();
 
   const mergedSales = [...ctx.operations.recordedSales, ...sampleSales]

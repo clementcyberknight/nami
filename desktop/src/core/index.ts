@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
   mainToCoreMessageSchema,
@@ -39,11 +40,17 @@ const wakeWordProfilePath =
 
 const wakeWordModelsDir = resolveDefaultWakeWordModelsDir(process.cwd());
 
-// CLI seed mode (`npm run seed`): initializes ./data/memory.rl, prints stats JSON, and exits cleanly.
+// CLI seed mode (`npm run seed`): initializes ./data/memory.rl + ./data/seed-state.json, prints stats JSON, and exits cleanly.
 if (process.argv.includes('--seed')) {
   const client = new RelateMemoryClient(memoryPath, { seedDemoData: true });
   const briefing = client.getBriefing();
   client.close();
+  const seedMarkerPath = join(dirname(memoryPath), 'seed-state.json');
+  writeFileSync(
+    seedMarkerPath,
+    `${JSON.stringify({ seeded: true, seededAt: new Date().toISOString() }, null, 2)}\n`,
+    'utf8',
+  );
   process.stdout.write(
     `${JSON.stringify(
       {

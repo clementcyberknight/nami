@@ -57,6 +57,7 @@ export const appInfoSchema = z.object({
   chrome: z.string(),
   node: z.string(),
   platform: z.string(),
+  isDemoSeeded: z.boolean(),
 });
 
 export type AppInfo = z.infer<typeof appInfoSchema>;

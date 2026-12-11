@@ -107,6 +107,7 @@ function startApp(): void {
 
       registerIpcHandlers(
         createIpcHandlers({
+          dataDir: paths.dataDir,
           onboardingStore,
           coreSupervisor,
           voiceSettingsStore,

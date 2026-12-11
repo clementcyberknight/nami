@@ -1,4 +1,15 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { z } from 'zod';
+import { useNavigation } from '@/features/shell/NavigationContext';
+import { createRendererLogger, describeError } from '@/lib/logger';
 import { getSampleInventory } from './sampleData';
 import type {
   InventoryHistoryEntry,
@@ -7,6 +18,77 @@ import type {
   ResetRestockResult,
   RestockItemInput,
 } from './types';
+
+const logger = createRendererLogger('inventory-store');
+
+function inventoryStorageKey(isDemoSeeded: boolean): string {
+  return isDemoSeeded ? 'nami.inventory.seeded.v1' : 'nami.inventory.live.v1';
+}
+
+const persistedInventorySchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      sku: z.string(),
+      barcode: z.string().nullable(),
+      name: z.string(),
+      category: z.string(),
+      priceCents: z.number().int(),
+      quantity: z.number().int(),
+      unit: z.string(),
+      reorderLevel: z.number().int(),
+      expiresOn: z.string().nullable(),
+      imageUrl: z.string().nullable(),
+    }),
+  ),
+  history: z.array(
+    z.object({
+      id: z.string(),
+      itemId: z.string(),
+      kind: z.enum(['initial', 'restock', 'restock_reset', 'sale', 'refund']),
+      quantityDelta: z.number().int(),
+      previousQuantity: z.number().int(),
+      resultingQuantity: z.number().int(),
+      note: z.string(),
+      createdAt: z.string(),
+      resettable: z.boolean(),
+    }),
+  ),
+});
+
+interface InitialInventoryState {
+  readonly items: readonly InventoryItem[];
+  readonly history: readonly InventoryHistoryEntry[];
+}
+
+function loadInitialInventoryState(isDemoSeeded: boolean): InitialInventoryState {
+  try {
+    const raw = window.localStorage.getItem(inventoryStorageKey(isDemoSeeded));
+
+    if (raw !== null) {
+      const parsedJson: unknown = JSON.parse(raw);
+      const parsed = persistedInventorySchema.safeParse(parsedJson);
+
+      if (parsed.success) {
+        return parsed.data;
+      }
+    }
+  } catch (err: unknown) {
+    logger.warn('Failed reading persisted inventory state', describeError(err));
+  }
+
+  if (!isDemoSeeded) {
+    return { items: [], history: [] };
+  }
+
+  const now = new Date();
+  const seededItems = getSampleInventory(now);
+
+  return {
+    items: seededItems,
+    history: seedInitialHistory(seededItems, now),
+  };
+}
 
 export interface StockAdjustment {
   readonly itemId: string;
@@ -66,19 +148,23 @@ function generateFallbackSku(category: string, name: string): string {
 }
 
 export function InventoryProvider({ children }: { readonly children: ReactNode }) {
-  const [initialSeed] = useState(() => {
-    const now = new Date();
-    const seededItems = getSampleInventory(now);
-
-    return {
-      items: seededItems,
-      history: seedInitialHistory(seededItems, now),
-    };
-  });
+  const { isDemoSeeded } = useNavigation();
+  const [initialSeed] = useState(() => loadInitialInventoryState(isDemoSeeded));
 
   const [items, setItems] = useState<readonly InventoryItem[]>(initialSeed.items);
   const [history, setHistory] = useState<readonly InventoryHistoryEntry[]>(initialSeed.history);
   const [historyModalItemId, setHistoryModalItemId] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        inventoryStorageKey(isDemoSeeded),
+        JSON.stringify({ items, history }),
+      );
+    } catch (err: unknown) {
+      logger.warn('Failed saving inventory state', describeError(err));
+    }
+  }, [isDemoSeeded, items, history]);
 
   const getItemHistory = useCallback(
     (itemId: string): readonly InventoryHistoryEntry[] =>

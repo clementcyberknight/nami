@@ -1,4 +1,14 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { z } from 'zod';
 import { formatBpsPercent } from '@pos/shared/money';
 import { useInventory } from '@/features/inventory';
 import { TAX_RATE_BPS } from '@/features/pos/domain';
@@ -10,6 +20,142 @@ import type {
   SplitPaymentBreakdown,
 } from '@/features/sales/types';
 import { useNavigation } from '@/features/shell/NavigationContext';
+import { createRendererLogger, describeError } from '@/lib/logger';
+
+const logger = createRendererLogger('operations-store');
+
+function operationsStorageKey(isDemoSeeded: boolean): string {
+  return isDemoSeeded ? 'nami.operations.seeded.v1' : 'nami.operations.live.v1';
+}
+
+const persistedSaleSchema = z.object({
+  id: z.string(),
+  orderNumber: z.string(),
+  soldAt: z.string(),
+  itemCount: z.number().int(),
+  payment: z.enum(['card', 'cash', 'transfer', 'store_credit', 'split']),
+  status: z.enum(['paid', 'refunded']),
+  totalCents: z.number().int(),
+  lines: z
+    .array(
+      z.object({
+        itemId: z.string(),
+        name: z.string(),
+        unitPriceCents: z.number().int(),
+        quantity: z.number().int(),
+      }),
+    )
+    .optional(),
+  splitBreakdown: z
+    .object({
+      cash: z.number().int(),
+      transfer: z.number().int(),
+      card: z.number().int(),
+      store_credit: z.number().int(),
+    })
+    .optional(),
+  customerKey: z.string().optional(),
+  customerName: z.string().optional(),
+  cashierName: z.string().optional(),
+});
+
+const persistedOperationsSchema = z.object({
+  taxRateBps: z.number().int().min(0).max(5_000),
+  activeShift: z
+    .object({
+      id: z.string(),
+      openedAt: z.string(),
+      openedBy: z.string(),
+      openingCashCents: z.number().int(),
+      salesIds: z.array(z.string()),
+    })
+    .nullable(),
+  recordedSales: z.array(persistedSaleSchema),
+  refundedSaleIds: z.array(z.string()),
+  nextOrderSequence: z.number().int().min(1),
+});
+
+interface InitialOperationsState {
+  readonly taxRateBps: number;
+  readonly activeShift: ActiveShift | null;
+  readonly recordedSales: readonly Sale[];
+  readonly refundedSaleIds: readonly string[];
+  readonly nextOrderSequence: number;
+}
+
+function loadInitialOperationsState(
+  isDemoSeeded: boolean,
+  ownerName: string,
+): InitialOperationsState {
+  try {
+    const raw = window.localStorage.getItem(operationsStorageKey(isDemoSeeded));
+
+    if (raw !== null) {
+      const parsedJson: unknown = JSON.parse(raw);
+      const parsed = persistedOperationsSchema.safeParse(parsedJson);
+
+      if (parsed.success) {
+        const cleanSales: Sale[] = parsed.data.recordedSales.map((s) => {
+          const item: MutableSale = {
+            id: s.id,
+            orderNumber: s.orderNumber,
+            soldAt: s.soldAt,
+            itemCount: s.itemCount,
+            payment: s.payment,
+            status: s.status,
+            totalCents: s.totalCents,
+          };
+
+          if (s.lines !== undefined) item.lines = s.lines;
+
+          if (s.splitBreakdown !== undefined) item.splitBreakdown = s.splitBreakdown;
+
+          if (s.customerKey !== undefined) item.customerKey = s.customerKey;
+
+          if (s.customerName !== undefined) item.customerName = s.customerName;
+
+          if (s.cashierName !== undefined) item.cashierName = s.cashierName;
+
+          return item;
+        });
+
+        return {
+          taxRateBps: parsed.data.taxRateBps,
+          activeShift: parsed.data.activeShift,
+          recordedSales: cleanSales,
+          refundedSaleIds: parsed.data.refundedSaleIds,
+          nextOrderSequence: parsed.data.nextOrderSequence,
+        };
+      }
+    }
+  } catch (err: unknown) {
+    logger.warn('Failed reading persisted store operations state', describeError(err));
+  }
+
+  if (!isDemoSeeded) {
+    return {
+      taxRateBps: TAX_RATE_BPS,
+      activeShift: null,
+      recordedSales: [],
+      refundedSaleIds: [],
+      nextOrderSequence: 1001,
+    };
+  }
+
+  return {
+    taxRateBps: TAX_RATE_BPS,
+    activeShift: {
+      id: 'shift-initial',
+      openedAt: new Date().toISOString(),
+      openedBy: ownerName.trim() !== '' ? ownerName.trim() : 'Owner',
+      openingCashCents: 20_000,
+      salesIds: [],
+    },
+    recordedSales: [],
+    refundedSaleIds: [],
+    nextOrderSequence: 1049,
+  };
+}
 
 interface MutableSale {
   id: string;
@@ -72,20 +218,34 @@ const StoreOperationsContext = createContext<StoreOperationsContextValue | null>
 
 export function StoreOperationsProvider({ children }: { readonly children: ReactNode }) {
   const { deductStock, restoreStock } = useInventory();
-  const { ownerName } = useNavigation();
-  const [taxRateBps, setTaxRateBps] = useState<number>(TAX_RATE_BPS);
+  const { ownerName, isDemoSeeded } = useNavigation();
+  const [initialState] = useState(() => loadInitialOperationsState(isDemoSeeded, ownerName));
+  const [taxRateBps, setTaxRateBps] = useState<number>(initialState.taxRateBps);
+  const [activeShift, setActiveShift] = useState<ActiveShift | null>(initialState.activeShift);
+  const [recordedSales, setRecordedSales] = useState<readonly Sale[]>(initialState.recordedSales);
 
-  const [activeShift, setActiveShift] = useState<ActiveShift | null>(() => ({
-    id: 'shift-initial',
-    openedAt: new Date().toISOString(),
-    openedBy: ownerName.trim() !== '' ? ownerName.trim() : 'Owner',
-    openingCashCents: 20_000,
-    salesIds: [],
-  }));
+  const [refundedSaleIds, setRefundedSaleIds] = useState<ReadonlySet<string>>(
+    () => new Set(initialState.refundedSaleIds),
+  );
 
-  const [recordedSales, setRecordedSales] = useState<readonly Sale[]>([]);
-  const [refundedSaleIds, setRefundedSaleIds] = useState<ReadonlySet<string>>(() => new Set());
-  const nextOrderSequence = useRef(1049);
+  const nextOrderSequence = useRef(initialState.nextOrderSequence);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        operationsStorageKey(isDemoSeeded),
+        JSON.stringify({
+          taxRateBps,
+          activeShift,
+          recordedSales,
+          refundedSaleIds: Array.from(refundedSaleIds),
+          nextOrderSequence: nextOrderSequence.current,
+        }),
+      );
+    } catch (err: unknown) {
+      logger.warn('Failed saving store operations state', describeError(err));
+    }
+  }, [isDemoSeeded, taxRateBps, activeShift, recordedSales, refundedSaleIds]);
 
   const openShift = useCallback(
     (openingCashCents: number, openedBy?: string): void => {

@@ -22,6 +22,7 @@ export function isSalesPaymentFilter(
 export interface NavigationContextValue {
   readonly businessName: string;
   readonly ownerName: string;
+  readonly isDemoSeeded: boolean;
   readonly activePage: AppPage;
   readonly setActivePage: (page: AppPage) => void;
   readonly settingsOpen: boolean;
@@ -47,12 +48,14 @@ const NavigationContext = createContext<NavigationContextValue | null>(null);
 export interface NavigationProviderProps {
   readonly businessName?: string;
   readonly ownerName?: string;
+  readonly isDemoSeeded?: boolean;
   readonly children: ReactNode;
 }
 
 export function NavigationProvider({
-  businessName = 'Maya Restaurant',
+  businessName = 'Nami Market',
   ownerName = 'Operator',
+  isDemoSeeded = false,
   children,
 }: NavigationProviderProps) {
   const [activePage, setActivePageState] = useState<AppPage>('dashboard');
@@ -73,6 +76,7 @@ export function NavigationProvider({
     () => ({
       businessName,
       ownerName,
+      isDemoSeeded,
       activePage,
       setActivePage,
       settingsOpen,
@@ -95,6 +99,7 @@ export function NavigationProvider({
     [
       businessName,
       ownerName,
+      isDemoSeeded,
       activePage,
       setActivePage,
       settingsOpen,

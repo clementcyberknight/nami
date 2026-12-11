@@ -1,4 +1,6 @@
 import { app, BrowserWindow } from 'electron';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { CoreSupervisor } from './coreSupervisor';
 import type { IpcHandlerMap } from './ipcRouter';
 import type { Logger } from './logger';
@@ -8,6 +10,7 @@ import type { VoiceAgentBridge } from './voiceAgentBridge';
 import type { VoiceSettingsStore } from './voiceSettingsStore';
 
 export interface HandlerDependencies {
+  readonly dataDir: string;
   readonly onboardingStore: OnboardingStore;
   readonly coreSupervisor: CoreSupervisor;
   readonly voiceSettingsStore: VoiceSettingsStore;
@@ -24,6 +27,7 @@ export function createIpcHandlers(deps: HandlerDependencies): IpcHandlerMap {
       chrome: process.versions.chrome,
       node: process.versions.node,
       platform: process.platform,
+      isDemoSeeded: existsSync(join(deps.dataDir, 'seed-state.json')),
     }),
     'onboarding:getProfile': () => deps.onboardingStore.load(),
     'onboarding:saveProfile': async (input) => {

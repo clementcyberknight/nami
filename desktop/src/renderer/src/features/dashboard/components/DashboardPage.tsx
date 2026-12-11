@@ -37,7 +37,7 @@ function buildStats({ current, previous }: DashboardMetrics): Stat[] {
 }
 
 export function DashboardPage() {
-  const { dashboardTimeframe, setDashboardTimeframe } = useNavigation();
+  const { dashboardTimeframe, setDashboardTimeframe, isDemoSeeded } = useNavigation();
   const { recordedSales, refundedSaleIds } = useStoreOperations();
   const { items } = useInventory();
 
@@ -49,8 +49,9 @@ export function DashboardPage() {
         recordedSales,
         refundedSaleIds,
         inventoryItems: items,
+        includeSampleBaseline: isDemoSeeded,
       }),
-    [dashboardTimeframe, recordedSales, refundedSaleIds, items],
+    [dashboardTimeframe, recordedSales, refundedSaleIds, items, isDemoSeeded],
   );
 
   const stats = useMemo(() => buildStats(data.metrics), [data.metrics]);

@@ -27,7 +27,7 @@ function mergedSalesForTimeframe(
   timeframe: Timeframe,
   now: Date,
 ): readonly Sale[] {
-  const sample = getSampleSales(timeframe, now);
+  const sample = ctx.navigation.isDemoSeeded ? getSampleSales(timeframe, now) : [];
   const combined = [...ctx.operations.recordedSales, ...sample];
 
   return combined.map((sale) =>

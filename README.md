@@ -43,8 +43,39 @@ Running a busy independent retail store or mini-market generates two completely 
 - **Automatic Background Memory Capture (Zero "Save Note" Button)**:
   Whether you type in **Chat** or speak to the **Voice Orb**, Nami's **Vercel AI SDK 7 `ToolLoopAgent` & Memory Manager** ([desktop/src/core/ai/memoryManager.ts](desktop/src/core/ai/memoryManager.ts)) automatically ignores routine POS chatter (*"Go to POS"*, *"Print receipt"*) while extracting durable owner preferences, supplier switches, VIP shopper notes, shift warnings, and reminders into `./data/memory.rl`. Long shift threads are compacted cleanly with AI SDK `pruneMessages`, `splitMessages`, and `createSummaryMessage`.
 - **Hands-Free Proactive Spoken Reminders (Zero Click Required)**:
-  When a timed `:Reminder` in `./data/memory.rl` reaches its `dueAt` timestamp (*"Remind me in 15 seconds to check the cooler"* or *"Remind me at 9:00 PM to swap the cooler gasket"*), Nami's core watcher claims the due reminder atomically in Relate, animates the floating Voice Orb into its speaking pose, plays a soft attention chime, and **speaks out loud automatically without the manager clicking the orb**:
-  > *"Hey, not to scare you, but you said I should remind you about something: Swap dairy display cooler #2 silicone door strip after closing tonight."*
+  When a timed `:Reminder` in `./data/memory.rl` reaches its `dueAt` timestamp (*"Remind me in 2 minutes to check up on my supplier"*), Nami's core watcher claims the due reminder atomically in Relate, syncs open reminders into the **Tasks** board, animates the floating Voice Orb into its speaking pose, plays a soft attention chime, and **speaks out loud automatically using Nami's Zoom voice without anyone clicking the orb**:
+  > *"Hey, not to scare you, but you said I should remind you about something: Check up on supplier."*
+- **100% Offline On-Device `"Hey Nami"` Wake Word (Owner + Staff Multi-Speaker Enrollment)**:
+  No wake-word cloud API or external training needed. During **Onboarding Step 4** (or anytime in **Settings**), you and your staff record **8 to 15 quick takes** of *"Hey Nami"* directly on the store computer so Nami wakes up hands-free for your whole counter.
+
+---
+
+## On-Device `"Hey Nami"` Wake Word (openWakeWord ONNX)
+
+Nami ships with a **100% local, offline wake-word engine** (~2.4 MB total) that runs entirely inside Electron's `core` `utilityProcess` via `onnxruntime-node`—zero cloud calls while idle and zero UI lag:
+
+```mermaid
+flowchart LR
+  Mic["16 kHz Mic (AudioWorklet)"] -->|"Silence Gate (0% ONNX while quiet)"| Slicer["Utterance Slicer (250ms pre-roll, 1.6s clip)"]
+  Slicer -->|"IPC wakeWord:execute"| Mel["melspectrogram.onnx (1.1 MB)"]
+  Mel -->|"11 sliding 76x32 windows"| Emb["embedding_model.onnx (1.3 MB)"]
+  Emb -->|"Silence-baseline-subtracted [11x96]"| DTW["Symmetric Sakoe-Chiba DTW vs 8–15 Enrolled Samples"]
+  DTW -->|"Score >= Threshold"| Wake["Wake Chime -> Open Live Zoom Voice Session"]
+```
+
+### How It Works
+
+1. **Bundled Frozen openWakeWord Models (`desktop/resources/models/`):**
+   - [`melspectrogram.onnx`](desktop/resources/models/melspectrogram.onnx) (~1.1 MB) converts 16 kHz mono PCM16 audio into 32-band mel-spectrogram frames.
+   - [`embedding_model.onnx`](desktop/resources/models/embedding_model.onnx) (~1.3 MB) extracts 11 sliding 96-dimensional speech-phonetic embeddings across a 1.6-second window, capturing the exact syllable progression **`"Hey" → "Na" → "mi"`**.
+2. **8–15 Sample Multi-Speaker Enrollment (`Onboarding Step 4` & `Settings`):**
+   - Record at least **8 baseline samples** (and up to **15 total** so cashiers and floor leads can add their voices too), with an editable speaker label (`Voice: Owner · Edit`).
+   - Clips that are too quiet or shorter than `260ms` (counter clatter/coughs) are rejected automatically during capture.
+   - Enrolled `[11 × 96]` L2-normalized phonetic templates are saved atomically to `./data/wake-word-profile.json` (Zod-validated).
+3. **Low-CPU Standby Detection & Hands-Free Handoff:**
+   - While idle, [`WakeWordUtteranceCapturer`](desktop/src/renderer/src/features/voice/wakeWordCapturer.ts) runs an off-thread 16 kHz `AudioWorklet` RMS gate—when the store is quiet, **zero** IPC messages and **zero** ONNX inferences run.
+   - When speech is detected, [`WakeWordEngine`](desktop/src/core/voice/wakeWordEngine.ts) subtracts the ONNX model's resting silence activation vector and runs **symmetric Sakoe-Chiba banded Dynamic Time Warping (DTW, ±2 frames)** against all 8–15 enrolled owner & staff templates (`top-2` weighted blend).
+   - Configurable sensitivity in **Settings** (*Strict* for noisy counters, *Balanced*, or *Sensitive* for quiet rooms). On match, standby releases the mic cleanly, plays a wake confirmation chime, and opens Nami's live Zoom Voice session hands-free.
 
 ---
 
@@ -92,18 +123,22 @@ flowchart LR
 ### Prerequisites
 
 - **Node.js 20+** and `npm`
+- **Project `.env` keys** (copy `.env.example` to `.env`):
+  - `ZOOM_API_KEY` — enables live bidirectional 16 kHz PCM voice and proactive spoken reminders.
+  - `DEEPSEEK_API_KEY` (and optional `DEEPSEEK_MODEL`) or `OPENAI_API_KEY` — enables Nami AI Chat and post-turn structured Relate memory extraction.
+  - *(No API key is required for the local openWakeWord `"Hey Nami"` ONNX engine or Relate `./data/memory.rl`.)*
 - *(Optional, for CLI inspection)* **Relate CLI v1.6.0+**:
   - macOS / Linux: `curl -sSfL https://relatedb.ai/install.sh | bash`
   - Windows (PowerShell): `irm https://relatedb.ai/install.ps1 | iex`
-- *(Optional)* Local **Ollama** (`127.0.0.1:11434`), **DeepSeek** / **OpenAI** key (for cloud AI SDK streaming), or **Zoom AI Services** `ZOOM_API_KEY` (for live bidirectional 16 kHz PCM voice). **Nami boots, speaks proactive reminders out loud, and runs every POS, chart, inventory, and Relate Cypher memory tool 100% offline out of the box with zero API keys.**
 
 ### Install & Launch
 
 ```bash
-# 1. Install workspace dependencies (includes embedded @relate/relate engine)
+# 1. Install workspace dependencies (includes embedded @relate/relate & onnxruntime-node)
 npm install
 
-# 2. Verify or initialize the persistent Relate single-file store (./data/memory.rl)
+# 2. (Optional) Seed demo retail inventory, sales, and Relate memory graph (./data/memory.rl)
+#    Skip this step to start with a 100% empty store ($0 revenue, 0 products, unseeded graph).
 npm run seed
 
 # 3. Launch the Nami Electron desktop app
@@ -152,6 +187,7 @@ relate query --database ./data/memory.rl --read-only \
 ### Quality Verification Suite
 
 ```bash
+npm run lint:oxlint
 npm run lint
 npm run typecheck
 npm test
@@ -162,7 +198,10 @@ npm run build
 
 ## Where the data lives
 
-- **Persistent Relate single-file store**: [`./data/memory.rl`](data/memory.rl) (committed in this repository so judges can inspect it immediately after cloning).
+- **Persistent Relate single-file store**: [`./data/memory.rl`](data/memory.rl) (created fresh on boot, or pre-populated with retail demo data via `npm run seed`).
+- **On-device wake-word voice templates**: `./data/wake-word-profile.json` (stores your 8–15 owner & staff `[11 × 96]` phonetic embeddings + sensitivity locally).
+- **Bundled openWakeWord ONNX models**: [`desktop/resources/models/melspectrogram.onnx`](desktop/resources/models/melspectrogram.onnx), [`desktop/resources/models/embedding_model.onnx`](desktop/resources/models/embedding_model.onnx)
+- **Local ONNX wake-word engine, DTW matcher & enrollment UI**: [`desktop/src/core/voice/wakeWordEngine.ts`](desktop/src/core/voice/wakeWordEngine.ts), [`desktop/src/core/voice/wakeWordMatcher.ts`](desktop/src/core/voice/wakeWordMatcher.ts), [`desktop/src/core/voice/wakeWordStore.ts`](desktop/src/core/voice/wakeWordStore.ts), [`desktop/src/renderer/src/features/voice/wakeWordCapturer.ts`](desktop/src/renderer/src/features/voice/wakeWordCapturer.ts), [`desktop/src/renderer/src/features/agent/hooks/useWakeWordStandby.ts`](desktop/src/renderer/src/features/agent/hooks/useWakeWordStandby.ts), [`desktop/src/renderer/src/features/voice/components/WakeWordEnrollmentPanel.tsx`](desktop/src/renderer/src/features/voice/components/WakeWordEnrollmentPanel.tsx)
 - **Official-standard Relate Cypher client & 16-dim semantic vector encoder**: [`desktop/src/core/memory/relateClient.ts`](desktop/src/core/memory/relateClient.ts), [`desktop/src/core/memory/semanticVector.ts`](desktop/src/core/memory/semanticVector.ts)
 - **Deterministic relative-time normalizer & proactive due-reminder watcher**: [`desktop/src/core/shared/time.ts`](desktop/src/core/shared/time.ts), [`desktop/src/core/index.ts`](desktop/src/core/index.ts), [`desktop/src/renderer/src/features/agent/hooks/useProactiveReminders.ts`](desktop/src/renderer/src/features/agent/hooks/useProactiveReminders.ts)
 - **Vercel AI SDK 7 `ToolLoopAgent` & Memory Manager**: [`desktop/src/core/ai/personalAgent.ts`](desktop/src/core/ai/personalAgent.ts), [`desktop/src/core/ai/memoryManager.ts`](desktop/src/core/ai/memoryManager.ts)

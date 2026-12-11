@@ -66,6 +66,7 @@ export function SalesPage() {
   const { recordedSales, refundedSaleIds, refundSale } = useStoreOperations();
 
   const {
+    isDemoSeeded,
     salesTimeframe: timeframe,
     setSalesTimeframe: setTimeframe,
     salesPaymentFilter: payment,
@@ -76,7 +77,10 @@ export function SalesPage() {
 
   const [refundTarget, setRefundTarget] = useState<Sale | null>(null);
 
-  const sampleSales = useMemo(() => getSampleSales(timeframe, new Date()), [timeframe]);
+  const sampleSales = useMemo(
+    () => (isDemoSeeded ? getSampleSales(timeframe, new Date()) : []),
+    [isDemoSeeded, timeframe],
+  );
 
   const sales = useMemo<readonly Sale[]>(() => {
     const merged = [...recordedSales, ...sampleSales];

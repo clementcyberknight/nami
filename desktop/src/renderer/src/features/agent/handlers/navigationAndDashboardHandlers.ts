@@ -73,6 +73,7 @@ export const handleGetDashboardSummary: AgentToolHandler = (ctx, args, now) => {
     recordedSales: ctx.operations.recordedSales,
     refundedSaleIds: ctx.operations.refundedSaleIds,
     inventoryItems: ctx.inventory.items,
+    includeSampleBaseline: ctx.navigation.isDemoSeeded,
   });
 
   const { current, previous } = data.metrics;

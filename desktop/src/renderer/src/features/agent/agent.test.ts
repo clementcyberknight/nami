@@ -51,7 +51,7 @@ interface MutableRecordSaleInput {
   splitBreakdown?: SplitPaymentBreakdown;
 }
 
-function createHarness() {
+function createHarness(isDemoSeeded = true) {
   let activePage: AppPage = "dashboard";
   let settingsOpen = false;
   let dashboardTimeframe: Timeframe = "today";
@@ -157,8 +157,9 @@ function createHarness() {
       pendingCandidates = next;
     },
     navigation: {
-      businessName: "Maya Bistro",
+      businessName: "Nami Market",
       ownerName: "Alex Rivera",
+      isDemoSeeded,
       activePage,
       setActivePage: (p) => {
         activePage = p;
@@ -911,5 +912,28 @@ describe("Nami Agent unified tool suite", () => {
     expect(confirmDelete.ok).toBe(true);
     expect(confirmDelete.message).toContain('Deleted "Iced Matcha Latte"');
     expect(harness.getState().items.some((i) => i.id === "i3")).toBe(false);
+  });
+
+  it("shows zero dummy sales and zero dashboard revenue when isDemoSeeded is false", () => {
+    const unseeded = createHarness(false);
+
+    const dashRes = executeAgentTool(
+      unseeded.getController(),
+      "get_dashboard_summary",
+      { timeframe: "today" },
+    );
+
+    expect(dashRes.ok).toBe(true);
+    expect(dashRes.message).toContain("Revenue is $0");
+    expect(dashRes.message).toContain("across 0 orders");
+
+    const salesRes = executeAgentTool(
+      unseeded.getController(),
+      "sales_query_records",
+      { timeframe: "today" },
+    );
+
+    expect(salesRes.ok).toBe(true);
+    expect(salesRes.message).toContain("No sales transactions matched");
   });
 });

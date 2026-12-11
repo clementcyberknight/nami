@@ -205,11 +205,13 @@ function AppShellWorkspace() {
 
 export interface AppShellProps {
   readonly profile?: OnboardingProfile;
+  readonly isDemoSeeded?: boolean;
 }
 
-export function AppShell({ profile }: AppShellProps) {
+export function AppShell({ profile, isDemoSeeded = false }: AppShellProps) {
   return (
     <NavigationProvider
+      isDemoSeeded={isDemoSeeded}
       {...(profile !== undefined
         ? { businessName: profile.businessName, ownerName: profile.ownerName }
         : {})}
